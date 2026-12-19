@@ -11,10 +11,6 @@ ingress: true
 ingress_port: 8420
 panel_icon: mdi:chef-hat
 panel_title: Kitchen
-ports:
-  8420/tcp: 8420
-ports_description:
-  8420/tcp: Kitchen page without a Home Assistant login (the Echo Show uses this)
 map:
   - type: app_config
     read_only: false

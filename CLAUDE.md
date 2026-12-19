@@ -14,7 +14,7 @@ Work happens locally (this folder, PC server, test copies of the database). Home
 - The image is plain `alpine:3.24` with Docker's init. The Home Assistant base image runs s6, which strips the environment (KITCHEN_*, TZ) before the server starts.
 - The live database is `/app_configs/local_kitchen/kitchen.db` on the box (`/config/kitchen.db` in the container), included in Home Assistant backups. `data/kitchen.db` here is only a dev copy; pull prod with `scp homeassistant:/app_configs/local_kitchen/kitchen.db data/` when fresh data is needed.
 - Sidebar: ingress panel "Kitchen" (admins only). All page addresses are relative so they work under the ingress path.
-- Port 8420 is also published on the host for the Echo Show, which reaches it on the IoT address 192.168.10.2 without a login. The router blocks 8420 from the Home network, by design.
+- No host port: the page is only reachable through Home Assistant. The Echo Show (IoT network) opens http://192.168.10.2/local_kitchen; `homeassistant.local` does not resolve across networks.
 
 `data/kitchen.original.db` is the untouched copy from ~/Downloads. Never write to it.
 
