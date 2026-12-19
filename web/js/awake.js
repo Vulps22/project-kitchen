@@ -1,5 +1,5 @@
 export function keepAwake() {
-  const audio = new Audio("/silence.wav");
+  const audio = new Audio("silence.wav");
   audio.loop = true;
   let lock = null;
 

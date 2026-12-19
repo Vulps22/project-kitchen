@@ -6,7 +6,15 @@ Local dashboard over `data/kitchen.db`: tonight's meal, dates, stock, recipes. A
 
 `python3 -m kitchen` from the project root, then open http://127.0.0.1:8420. Env: `KITCHEN_DB` (default `data/kitchen.db`), `KITCHEN_WEB` (default `web`), `KITCHEN_ADDR` (default `127.0.0.1:8420`).
 
-Work happens locally (this folder, PC server, test copies of the database). Home Assistant is production: it only changes through an explicit push-to-prod step, never by editing on the box.
+Work happens locally (this folder, PC server, test copies of the database). Home Assistant is production: it only changes through the push-to-prod step, never by editing on the box.
+
+## Production (Home Assistant)
+
+- Push to prod: `ha-app/push.sh`. It copies `kitchen/`, `migrations/`, `web/` and `ha-app/{config.yaml,Dockerfile}` to `/local_apps/kitchen` over `ssh homeassistant`, rebuilds the local app `local_kitchen` (about 40 s on the Pi) and starts it. Run it only when asked.
+- The image is plain `alpine:3.24` with Docker's init. The Home Assistant base image runs s6, which strips the environment (KITCHEN_*, TZ) before the server starts.
+- The live database is `/app_configs/local_kitchen/kitchen.db` on the box (`/config/kitchen.db` in the container), included in Home Assistant backups. `data/kitchen.db` here is only a dev copy; pull prod with `scp homeassistant:/app_configs/local_kitchen/kitchen.db data/` when fresh data is needed.
+- Sidebar: ingress panel "Kitchen" (admins only). All page addresses are relative so they work under the ingress path.
+- Port 8420 is also published on the host for the Echo Show, which reaches it on the IoT address 192.168.10.2 without a login. The router blocks 8420 from the Home network, by design.
 
 `data/kitchen.original.db` is the untouched copy from ~/Downloads. Never write to it.
 

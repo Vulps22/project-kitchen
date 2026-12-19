@@ -16,7 +16,7 @@ frame.addEventListener("load", () => {
 });
 
 async function fetchVersion() {
-  const res = await fetch("/api/version", { cache: "no-store" });
+  const res = await fetch("api/version", { cache: "no-store" });
   return res.ok ? res.text() : null;
 }
 
