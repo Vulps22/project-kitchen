@@ -12,3 +12,37 @@ body {
   height: 100%;
   border: 0;
 }
+
+.expand {
+  position: fixed;
+  z-index: 1;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.expand:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.expand[hidden] {
+  display: none;
+}
+
+.expand .icon {
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
