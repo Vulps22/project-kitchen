@@ -45,4 +45,4 @@ The page is made of objects you handle, not lists you read. Every card has three
 - No "use this week" list anywhere. The hero already rescues food that recipes use, and food no recipe uses (the owner's example: milk kept for their mum's tea) doesn't matter until it reaches its use by, when it becomes a warning. Don't add an early warning for it.
 - Tapping a tile does nothing: no ingredient card. Its only job is to say something is out of date.
 - Hold: one option, trash (primary). Tapping it turns the circle into a count starting at 1, with a green tick beside it. Each tap on the count adds one, up to how many are out of date in that warning. The tick bins that many; the panel stays open and refreshes. Tapping off the buttons cancels.
-- Built in `web/js/views/warnings.js` over `GET /api/warnings` (`src/warnings.rs`).
+- Built in `web/js/views/warnings.js` over `GET /api/warnings` (`kitchen/warnings.py`).

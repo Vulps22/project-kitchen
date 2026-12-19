@@ -10,13 +10,13 @@ The page has one star: the "What's for tea?" carousel. Everything else is refere
 
 ## Carousel
 
-Up to 10 recipe cards, in this order: one card per item about to go off (within 2 days; more recipes using the same item fall back to their normal place), tonight's plan, this week's plan, liked and everything in, liked and missing one, everything in, missing one. Disliked recipes are never suggested (planned ones still show); eaten today is hidden. Ranking lives in `src/carousel.rs`.
+Up to 10 recipe cards, in this order: one card per item about to go off (within 2 days; more recipes using the same item fall back to their normal place), tonight's plan, this week's plan, liked and everything in, liked and missing one, everything in, missing one. Disliked recipes are never suggested (planned ones still show); eaten today is hidden. Ranking lives in `kitchen/carousel.py`.
 
 Each card front keeps the original tonight card's text (label, big title, source and card code, "Uses up ..." line) over a coloured image placeholder; actions live in the card language (`cards.md`). The cards are stacked like a cover flow: the front card at full size with a deep shadow, the next ones behind it on the right, smaller, dimmer and overlapping. The stack follows the finger 1:1 while dragging (0.6 of a card width per card) and snaps on release: past 30% or a quick flick moves on, otherwise it springs back; a long drag can move several cards. It loops both ways. No arrow buttons. Clicking a card behind or the arrow keys also bring one forward. At the top of the page the carousel fills the whole screen height (95% left the Pantry | Recipes switch peeking in on the Echo Show) and holds: a vertical drag must travel a third of the screen before the page unsticks and jumps to follow the finger; before that the carousel only stretches up a little (a quarter of the drag) and springs back. Sideways drags never scroll. Below the top, scrolling is normal (`web/js/scrollgate.js`). After 5 minutes without a touch the page scrolls to the top and the stack moves on every 7 seconds until the next touch. After Eaten, an "Eaten tonight" card goes to the front and flips open into its tick-off table.
 
 ## Card language
 
-Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, coloured image placeholders. See `cards.md`.
+Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, coloured image placeholders. See `cards.md`. Adding recipes (the + button and the photo flow) is designed in `add-recipe.md`.
 
 ## Rules
 
