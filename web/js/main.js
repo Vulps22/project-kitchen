@@ -1,0 +1,117 @@
+import { api } from "./api.js";
+import { advance, expandEaten, renderHero, showFirst, showRecipe } from "./views/hero.js";
+import { renderPantry } from "./views/pantry.js";
+import { TONES, openRecipe } from "./views/recipe-card.js";
+import { closeExpanded } from "./cards/expand.js";
+import { closeContext } from "./cards/context.js";
+import { whenIdle } from "./idle.js";
+import { stickyHero } from "./scrollgate.js";
+import { renderRecipes } from "./views/recipes.js";
+import { renderSwitcher } from "./views/switcher.js";
+import { closeWarningsPanel, renderWarnings } from "./views/warnings.js";
+
+const $ = (id) => document.getElementById(id);
+const REFRESH_MS = 60_000;
+const IDLE_MS = 5 * 60_000;
+const AUTO_STEP_MS = 7_000;
+const UNSTICK_FRACTION = 1 / 3;
+
+let carouselIds = new Set();
+
+async function load() {
+  const [today, cards, recipes, ingredients, warnings] = await Promise.all([
+    api.today(), api.carousel(), api.recipes(), api.ingredients(), api.warnings(),
+  ]);
+  carouselIds = new Set(cards.map((c) => c.id));
+  renderHero($("hero"), cards, today, actions);
+  renderPantry($("pantry"), ingredients, actions);
+  renderWarnings($("hazard"), warnings, actions);
+  renderRecipes($("recipes"), recipes, cards.find((c) => c.planned_day === today.date)?.id, actions);
+}
+
+async function run(task) {
+  document.body.classList.add("busy");
+  try {
+    await task();
+    await load();
+  } catch (err) {
+    showError(err);
+  } finally {
+    document.body.classList.remove("busy");
+  }
+}
+
+function toast(message, kind) {
+  const el = document.createElement("p");
+  el.className = `toast toast-${kind}`;
+  el.textContent = message;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+function showError(err) {
+  toast(err.message, "error");
+}
+
+const actions = {
+  opinion: (recipe, opinion) => run(() => api.opinion(recipe.id, recipe.opinion === opinion ? "none" : opinion)),
+  eaten: async (recipe) => {
+    await run(async () => {
+      await api.eaten(recipe.id);
+      showFirst();
+    });
+    expandEaten();
+  },
+  shop: (recipe) => run(async () => {
+    const { added } = await api.shop(recipe.id);
+    toast(added ? `Added ${added} to the shopping list` : "Already on the shopping list", "info");
+  }),
+  usedUp: (stockId) => run(() => api.removeStock(stockId)),
+  binned: (stockIds) => run(async () => {
+    for (const id of stockIds) await api.removeStock(id);
+  }),
+  opened: (stockId) => run(() => api.opened(stockId)),
+  recipe: (id) => api.recipe(id),
+  ingredient: async (card) => (await api.ingredients()).find((c) => (card.id == null ? c.name === card.name : c.id === card.id)) ?? null,
+  focusRecipe: async (recipeId) => {
+    await closeExpanded();
+    if (carouselIds.has(recipeId)) {
+      showRecipe(recipeId);
+      await load();
+      sticky.toTop();
+      return;
+    }
+    const recipe = await api.recipe(recipeId);
+    openRecipe(null, recipe, { tone: recipe.id % TONES }, actions);
+  },
+  choose: (id) => run(async () => {
+    await api.choose(id);
+    showRecipe(id);
+    if (!document.documentElement.classList.contains("page-locked")) sticky.toTop();
+  }),
+};
+
+const sticky = stickyHero({
+  hero: $("hero"),
+  below: [$("views"), $("pantry-view"), $("recipes-view")],
+  boundaryEl: $("views"),
+  thresholdFraction: UNSTICK_FRACTION,
+});
+
+let autoplay = null;
+whenIdle(IDLE_MS, {
+  start: () => {
+    closeContext();
+    closeWarningsPanel();
+    closeExpanded();
+    sticky.toTop();
+    autoplay = setInterval(advance, AUTO_STEP_MS);
+  },
+  stop: () => clearInterval(autoplay),
+});
+renderSwitcher($("views"), { pantry: $("pantry-view"), recipes: $("recipes-view") });
+load().catch(showError);
+setInterval(() => load().catch(showError), REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) load().catch(showError);
+});
