@@ -42,7 +42,12 @@ export function recipeActions(recipe, actions) {
   ];
 }
 
+function printed(ingredient, serves) {
+  return ingredient.amounts.find((a) => a.serves === serves)?.printed ?? null;
+}
+
 function slots(recipe) {
+  const serves = Math.min(...recipe.sizes);
   const alternatives = new Map();
   for (const ing of recipe.ingredients) {
     if (ing.alternative_to != null) alternatives.set(ing.alternative_to, [...(alternatives.get(ing.alternative_to) ?? []), ing]);
@@ -53,7 +58,7 @@ function slots(recipe) {
       const options = [ing, ...(alternatives.get(ing.id) ?? [])];
       const ids = new Set(options.map((o) => o.id));
       const packs = recipe.stock.filter((s) => ids.has(s.ingredient_id) && s.status !== "off");
-      return { name: options.map((o) => o.name).join(" or "), qty: ing.qty, pack: packs[0] ?? null, packs };
+      return { name: options.map((o) => o.name).join(" or "), qty: printed(ing, serves), pack: packs[0] ?? null, packs };
     });
 }
 

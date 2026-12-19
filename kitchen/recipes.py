@@ -7,7 +7,8 @@ SUMMARY_SQL = """
 SELECT w.recipe_id AS id, w.recipe AS name, w.source, w.card_code, w.needed, w.have, w.missing,
   (SELECT MIN(s.days_left) FROM recipe_ingredients ri JOIN stock_status s ON s.ingredient_id = ri.ingredient_id
     WHERE ri.recipe_id = w.recipe_id AND s.status = 'ok') AS soonest_days_left,
-  (SELECT n.energy_kcal FROM recipe_nutrition n WHERE n.recipe_id = w.recipe_id AND n.variant = 'standard') AS kcal,
+  (SELECT n.energy_kcal FROM recipe_nutrition n WHERE n.recipe_id = w.recipe_id AND n.variant = 'standard'
+    ORDER BY n.serves LIMIT 1) AS kcal,
   (SELECT r.opinion FROM recipes r WHERE r.id = w.recipe_id) AS opinion
 FROM what_can_i_cook w"""
 
@@ -20,10 +21,19 @@ def detail(conn, recipe_id):
     row = conn.execute(f"{SUMMARY_SQL} WHERE w.recipe_id = ?", (recipe_id,)).fetchone()
     if row is None:
         raise NotFound("no such recipe")
+    amounts = {}
+    for a in conn.execute(
+        """SELECT ingredient_id, serves, printed, count, size, unit, estimated
+           FROM recipe_amounts WHERE recipe_id = ? ORDER BY serves""",
+        (recipe_id,),
+    ):
+        amounts.setdefault(a["ingredient_id"], []).append(
+            {k: a[k] for k in ("serves", "printed", "count", "size", "unit")} | {"estimated": bool(a["estimated"])}
+        )
     ingredients = [
-        {**dict(r), "have": bool(r["have"])}
+        {**dict(r), "have": bool(r["have"]), "amounts": amounts.get(r["id"], [])}
         for r in conn.execute(
-            """SELECT i.id, i.name, ri.qty, ri.alternative_to,
+            """SELECT i.id, i.name, ri.alternative_to,
                  EXISTS(SELECT 1 FROM stock_status s WHERE s.ingredient_id = i.id AND s.status != 'off') AS have
                FROM recipe_ingredients ri JOIN ingredients i ON i.id = ri.ingredient_id
                WHERE ri.recipe_id = ?
@@ -33,6 +43,7 @@ def detail(conn, recipe_id):
     ]
     return {
         **dict(row),
+        "sizes": sorted({a["serves"] for found in amounts.values() for a in found}),
         "ingredients": ingredients,
         "stock": stock.for_ingredients(conn, [i["id"] for i in ingredients]),
     }
