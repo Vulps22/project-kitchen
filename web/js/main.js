@@ -1,8 +1,9 @@
 import { api } from "./api.js";
+import { renderAdd } from "./views/add.js";
 import { advance, expandEaten, renderHero, showFirst, showRecipe } from "./views/hero.js";
 import { renderPantry } from "./views/pantry.js";
 import { TONES, openRecipe } from "./views/recipe-card.js";
-import { closeExpanded } from "./cards/expand.js";
+import { closeExpanded, refreshExpanded } from "./cards/expand.js";
 import { closeContext } from "./cards/context.js";
 import { whenIdle } from "./idle.js";
 import { stickyHero } from "./scrollgate.js";
@@ -15,6 +16,7 @@ const REFRESH_MS = 60_000;
 const IDLE_MS = 5 * 60_000;
 const AUTO_STEP_MS = 7_000;
 const UNSTICK_FRACTION = 1 / 3;
+const RETRY_MS = 5_000;
 
 let carouselIds = new Set();
 
@@ -84,6 +86,12 @@ const actions = {
     const recipe = await api.recipe(recipeId);
     openRecipe(null, recipe, { tone: recipe.id % TONES }, actions);
   },
+  api,
+  toast,
+  added: ({ created }, name) => {
+    toast(`${created ? "Added" : "Updated"} ${name}`, "info");
+    load().catch(showError);
+  },
   choose: (id) => run(async () => {
     await api.choose(id);
     showRecipe(id);
@@ -109,8 +117,23 @@ whenIdle(IDLE_MS, {
   },
   stop: () => clearInterval(autoplay),
 });
+renderAdd($("add"), actions);
 renderSwitcher($("views"), { pantry: $("pantry-view"), recipes: $("recipes-view") });
+async function followChanges() {
+  let token = null;
+  for (;;) {
+    try {
+      const next = (await api.changes(token)).token;
+      if (token && next !== token) await Promise.all([load(), refreshExpanded()]);
+      token = next;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
+  }
+}
+
 load().catch(showError);
+followChanges();
 setInterval(() => load().catch(showError), REFRESH_MS);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) load().catch(showError);

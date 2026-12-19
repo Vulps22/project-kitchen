@@ -2,7 +2,7 @@ import { h, fill } from "../dom.js";
 import { relativeDay } from "../dates.js";
 import { onHold } from "../cards/hold.js";
 import { openContext } from "../cards/context.js";
-import { TONES, meta, openRecipe, recipeActions } from "./recipe-card.js";
+import { TONES, meta, openRecipe, photo, recipeActions } from "./recipe-card.js";
 
 const VISIBLE_DEPTH = 2;
 const DRAG_START_PX = 6;
@@ -45,7 +45,7 @@ function urgentLine(card) {
 
 function front(card, { tone, label, labelTone }, children) {
   return [
-    h("div", { class: `feature-image tone-${tone}`, "aria-hidden": "true" }),
+    photo("feature-image", card, tone),
     h("p", { class: `eyebrow ${labelTone}` }, label),
     h("h2", { class: "feature-title" }, card.name),
     meta(card),

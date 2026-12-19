@@ -1,7 +1,8 @@
-import { h, fill } from "../dom.js";
+import { h } from "../dom.js";
 import { onHold } from "../cards/hold.js";
 import { openContext } from "../cards/context.js";
-import { TONES, meta, openRecipe, planActions, recipeActions } from "./recipe-card.js";
+import { TONES, meta, openRecipe, photo, planActions, recipeActions } from "./recipe-card.js";
+import { searchView } from "./search.js";
 
 let tonightId = null;
 
@@ -27,7 +28,7 @@ function recipeTile(recipe, actions) {
   const el = h(
     "li",
     { class: "card recipe-tile" },
-    h("div", { class: `feature-image tone-${tone}`, "aria-hidden": "true" }),
+    photo("feature-image", recipe, tone),
     text && h("p", { class: `eyebrow ${labelTone}` }, text),
     h("h3", { class: "recipe-title" }, recipe.name),
     meta(recipe),
@@ -42,5 +43,12 @@ function recipeTile(recipe, actions) {
 
 export function renderRecipes(target, recipes, tonight, actions) {
   tonightId = tonight;
-  fill(target, h("ul", { class: "recipe-grid" }, recipes.map((r) => recipeTile(r, actions))));
+  const show = searchView(target, { label: "Search recipes or ingredients", empty: "No recipe matches that." });
+  const entries = [...recipes]
+    .sort((a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base", ignorePunctuation: true }))
+    .map((recipe) => ({
+      text: [recipe.name, ...recipe.ingredients].join("\n").toLowerCase(),
+      el: recipeTile(recipe, actions),
+    }));
+  show(h("ul", { class: "recipe-grid" }, entries.map((e) => e.el)), entries);
 }

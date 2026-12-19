@@ -1,3 +1,5 @@
+import json
+
 from . import stock
 from .errors import BadRequest, NotFound
 
@@ -9,12 +11,18 @@ SELECT w.recipe_id AS id, w.recipe AS name, w.source, w.card_code, w.needed, w.h
     WHERE ri.recipe_id = w.recipe_id AND s.status = 'ok') AS soonest_days_left,
   (SELECT n.energy_kcal FROM recipe_nutrition n WHERE n.recipe_id = w.recipe_id AND n.variant = 'standard'
     ORDER BY n.serves LIMIT 1) AS kcal,
-  (SELECT r.opinion FROM recipes r WHERE r.id = w.recipe_id) AS opinion
-FROM what_can_i_cook w"""
+  r.opinion, r.image,
+  (SELECT json_group_array(DISTINCT i.name) FROM recipe_ingredients ri JOIN ingredients i ON i.id = ri.ingredient_id
+    WHERE ri.recipe_id = w.recipe_id) AS ingredients
+FROM what_can_i_cook w JOIN recipes r ON r.id = w.recipe_id"""
+
+
+def _summary(row):
+    return {**dict(row), "ingredients": json.loads(row["ingredients"])}
 
 
 def summaries(conn):
-    return [dict(row) for row in conn.execute(f"{SUMMARY_SQL} ORDER BY w.needed - w.have, w.recipe")]
+    return [_summary(row) for row in conn.execute(f"{SUMMARY_SQL} ORDER BY w.needed - w.have, w.recipe")]
 
 
 def detail(conn, recipe_id):
@@ -23,21 +31,22 @@ def detail(conn, recipe_id):
         raise NotFound("no such recipe")
     amounts = {}
     for a in conn.execute(
-        """SELECT ingredient_id, serves, printed, count, size, unit, estimated
-           FROM recipe_amounts WHERE recipe_id = ? ORDER BY serves""",
+        """SELECT a.recipe_ingredient_id, a.serves, a.printed, a.count, a.size, a.unit, a.estimated, a.notes
+           FROM recipe_amounts a JOIN recipe_ingredients ri ON ri.id = a.recipe_ingredient_id
+           WHERE ri.recipe_id = ? ORDER BY a.serves""",
         (recipe_id,),
     ):
-        amounts.setdefault(a["ingredient_id"], []).append(
-            {k: a[k] for k in ("serves", "printed", "count", "size", "unit")} | {"estimated": bool(a["estimated"])}
+        amounts.setdefault(a["recipe_ingredient_id"], []).append(
+            {k: a[k] for k in ("serves", "printed", "count", "size", "unit", "notes")} | {"estimated": bool(a["estimated"])}
         )
     ingredients = [
-        {**dict(r), "have": bool(r["have"]), "amounts": amounts.get(r["id"], [])}
+        {**dict(r), "pantry": bool(r["pantry"]), "have": bool(r["have"]), "amounts": amounts.get(r["row"], [])}
         for r in conn.execute(
-            """SELECT i.id, i.name, ri.alternative_to,
-                 EXISTS(SELECT 1 FROM stock_status s WHERE s.ingredient_id = i.id AND s.status != 'off') AS have
+            """SELECT ri.id AS row, i.id, i.name, ri.alternative_to, ri.pantry, ri.notes,
+                 EXISTS(SELECT 1 FROM on_hand h WHERE h.ingredient_id = i.id) AS have
                FROM recipe_ingredients ri JOIN ingredients i ON i.id = ri.ingredient_id
                WHERE ri.recipe_id = ?
-               ORDER BY COALESCE(ri.alternative_to, ri.ingredient_id), ri.alternative_to IS NOT NULL, i.name""",
+               ORDER BY COALESCE(ri.alternative_to, ri.id), ri.alternative_to IS NOT NULL, i.name""",
             (recipe_id,),
         )
     ]

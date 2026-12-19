@@ -4,7 +4,7 @@ const WHEEL_RESET_MS = 400;
 const FRICTION = 0.95;
 const MIN_SPEED = 0.02;
 const EDGE_PX = 2;
-const OVERLAYS = ".expand-layer, .context-layer, .warnings-layer, .hazard";
+const OVERLAYS = ".expand-layer, .context-layer, .sheet, .hazard, .add";
 
 export function stickyHero({ hero, below, boundaryEl, thresholdFraction }) {
   const threshold = () => innerHeight * thresholdFraction;

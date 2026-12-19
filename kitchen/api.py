@@ -1,15 +1,19 @@
 import logging
+import shutil
 import sqlite3
 
 from aiohttp import web
 
-from . import ingredients, meals, recipes, shopping, stock, warnings
+from . import ingredients, meals, recipe_save, recipes, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
 routes = web.RouteTableDef()
 DB = web.AppKey("db")
 WEB = web.AppKey("web")
+SCANS = web.AppKey("scans")
+CHANGES = web.AppKey("changes")
+IMAGES = web.AppKey("images")
 
 
 def _db(request):
@@ -41,6 +45,11 @@ def done():
 @routes.get("/api/version")
 async def version(request):
     return web.Response(text=fingerprint(request.app[WEB]))
+
+
+@routes.get("/api/changes")
+async def changes(request):
+    return web.json_response({"token": await request.app[CHANGES].wait(request.query.get("since"))})
 
 
 @routes.get("/api/today")
@@ -107,6 +116,59 @@ async def recipe_detail(request):
 async def recipe_opinion(request):
     recipes.set_opinion(_db(request), _id(request), await _body(request, "opinion", str))
     return done()
+
+
+@routes.get("/api/ingredient-names")
+async def ingredient_names(request):
+    return web.json_response(ingredients.names(_db(request)))
+
+
+@routes.post("/api/scans")
+async def scan_start(request):
+    return web.json_response({"id": await request.app[SCANS].start(await request.multipart())})
+
+
+@routes.get("/api/scans/{scan}")
+async def scan_state(request):
+    return web.json_response(request.app[SCANS].state(request.match_info["scan"]))
+
+
+@routes.get("/api/scans/{scan}/image")
+async def scan_image(request):
+    return web.FileResponse(request.app[SCANS].image(request.match_info["scan"]))
+
+
+@routes.delete("/api/scans/{scan}")
+async def scan_discard(request):
+    request.app[SCANS].discard(request.match_info["scan"])
+    return done()
+
+
+@routes.post("/api/scans/{scan}/confirm")
+async def scan_confirm(request):
+    scans, scan_id = request.app[SCANS], request.match_info["scan"]
+    draft = await _body(request, "draft", dict)
+    keep = (await request.json()).get("keep_image") is True
+    images = request.app[IMAGES]
+
+    def store(recipe_id):
+        images.mkdir(parents=True, exist_ok=True)
+        name = f"recipe-{recipe_id}.jpg"
+        shutil.copyfile(scans.image(scan_id), images / name)
+        return name
+
+    saved = recipe_save.save(_db(request), draft, store if keep else None)
+    scans.discard(scan_id)
+    return web.json_response(saved)
+
+
+@routes.get("/api/images/{name}")
+async def image(request):
+    name = request.match_info["name"]
+    path = request.app[IMAGES] / name
+    if "/" in name or name.startswith(".") or not path.is_file():
+        raise NotFound("no such image")
+    return web.FileResponse(path)
 
 
 @web.middleware

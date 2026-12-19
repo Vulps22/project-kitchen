@@ -8,8 +8,17 @@ export const TONES = 6;
 const PLACES = [
   { key: "fridge", label: "Fridge" },
   { key: "cupboard", label: "Cupboard" },
+  { key: "always", label: "Always in" },
   { key: "missing", label: "Missing" },
 ];
+
+export function photo(kind, recipe, tone) {
+  return h("div", {
+    class: `${kind} tone-${tone}${recipe.image ? " has-photo" : ""}`,
+    style: recipe.image ? `background-image: url("api/images/${encodeURIComponent(recipe.image)}")` : null,
+    "aria-hidden": "true",
+  });
+}
 
 export function meta(recipe) {
   return h(
@@ -55,10 +64,16 @@ function slots(recipe) {
   return recipe.ingredients
     .filter((ing) => ing.alternative_to == null)
     .map((ing) => {
-      const options = [ing, ...(alternatives.get(ing.id) ?? [])];
+      const options = [ing, ...(alternatives.get(ing.row) ?? [])];
       const ids = new Set(options.map((o) => o.id));
       const packs = recipe.stock.filter((s) => ids.has(s.ingredient_id) && s.status !== "off");
-      return { name: options.map((o) => o.name).join(" or "), qty: printed(ing, serves), pack: packs[0] ?? null, packs };
+      return {
+        name: options.map((o) => o.name).join(" or "),
+        qty: printed(ing, serves),
+        pack: packs[0] ?? null,
+        packs,
+        have: options.some((o) => o.have),
+      };
     });
 }
 
@@ -66,11 +81,11 @@ function row(slot, tickOff, actions) {
   const pack = slot.pack;
   return h(
     "tr",
-    { class: pack ? "" : "row-missing" },
+    { class: slot.have ? "" : "row-missing" },
     h("td", { class: "cell-name" }, slot.name),
     h("td", { class: "cell-qty" }, slot.qty ?? ""),
     h("td", { class: `cell-time ${pack ? expiryTone(pack.days_left, pack.expires, pack.status) : "time-soon"}` },
-      pack ? expiryText(pack.days_left, pack.expires, pack.status) : "missing"),
+      pack ? expiryText(pack.days_left, pack.expires, pack.status) : slot.have ? "" : "missing"),
     tickOff &&
       h("td", { class: "cell-action" },
         pack && h("button", {
@@ -98,9 +113,9 @@ export function planActions(recipe, actions) {
 export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions, actions, refresh }) {
   const eyebrow = typeof label === "function" ? label(recipe) : label;
   const groups = Object.fromEntries(PLACES.map((p) => [p.key, []]));
-  for (const slot of slots(recipe)) groups[slot.pack ? slot.pack.place : "missing"].push(slot);
+  for (const slot of slots(recipe)) groups[slot.pack ? slot.pack.place : slot.have ? "always" : "missing"].push(slot);
   return [
-    h("div", { class: `expanded-image tone-${tone}` }),
+    photo("expanded-image", recipe, tone),
     h(
       "div",
       { class: "expanded-head" },
@@ -127,13 +142,7 @@ export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions,
 
 export function openRecipe(source, recipe, { label, tone, tickOff, menu }, actions) {
   let handle = null;
-  const build = (data) => recipeBack(data, {
-    label,
-    tone,
-    tickOff,
-    menu,
-    actions,
-    refresh: async () => replaceExpanded(handle, build(await actions.recipe(data.id))),
-  });
-  handle = openExpanded(source, build(recipe));
+  const refresh = async () => replaceExpanded(handle, build(await actions.recipe(recipe.id)));
+  const build = (data) => recipeBack(data, { label, tone, tickOff, menu, actions, refresh });
+  handle = openExpanded(source, build(recipe), tickOff ? null : refresh);
 }

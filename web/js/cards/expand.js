@@ -18,7 +18,7 @@ export async function closeExpanded() {
   if (!current) return;
   const { layer, frame, source } = current;
   current = null;
-  if (!document.querySelector(".warnings-layer")) document.documentElement.classList.remove("page-locked");
+  if (!document.querySelector(".sheet")) document.documentElement.classList.remove("page-locked");
   layer.classList.remove("expand-open");
   if (!still() && source?.isConnected) {
     await frame.animate(
@@ -59,13 +59,17 @@ async function animateOpen(handle) {
   }
 }
 
-export function openExpanded(source, content) {
+export function refreshExpanded() {
+  return current?.reload?.();
+}
+
+export function openExpanded(source, content, reload = null) {
   closeExpanded();
   const scroller = h("div", { class: "expanded-scroll" }, content);
   const close = h("button", { class: "round expanded-close", type: "button", "aria-label": "Close", onclick: closeExpanded }, icon("x"));
   const frame = h("div", { class: "expanded", role: "dialog", "aria-modal": "true", onclick: (e) => e.stopPropagation() }, scroller, close);
   const layer = h("div", { class: "expand-layer", onclick: closeExpanded }, frame);
-  const handle = { layer, frame, scroller, source };
+  const handle = { layer, frame, scroller, source, reload };
   current = handle;
   animateOpen(handle);
   return handle;

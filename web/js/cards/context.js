@@ -38,15 +38,14 @@ export function closeContext() {
   setTimeout(() => layer.remove(), 200);
 }
 
-function present(anchor, row) {
-  const rect = anchor.getBoundingClientRect();
+function present(rect, radius, row) {
   const veil = h("div", { class: "context-veil" }, row);
   Object.assign(veil.style, {
     top: `${rect.top}px`,
     left: `${rect.left}px`,
     width: `${rect.width}px`,
     height: `${rect.height}px`,
-    borderRadius: getComputedStyle(anchor).borderRadius,
+    borderRadius: radius,
   });
   const layer = h("div", { class: "context-layer", onclick: closeContext }, veil);
   document.body.append(layer);
@@ -59,12 +58,19 @@ function present(anchor, row) {
   open = layer;
 }
 
+const around = (anchor) => [anchor.getBoundingClientRect(), getComputedStyle(anchor).borderRadius];
+
 export function openContext(anchor, actions) {
   closeContext();
-  present(anchor, actionRow(actions, { before: closeContext }));
+  present(...around(anchor), actionRow(actions, { before: closeContext }));
 }
 
 export function openContextRow(anchor, row) {
   closeContext();
-  present(anchor, row);
+  present(...around(anchor), row);
+}
+
+export function openScreenContext(actions) {
+  closeContext();
+  present({ top: 0, left: 0, width: innerWidth, height: innerHeight }, "0", actionRow(actions, { before: closeContext }));
 }

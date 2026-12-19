@@ -91,11 +91,12 @@ export function ingredientCard(card, actions) {
   );
   el.addEventListener("click", () => {
     let handle = null;
-    const build = (data) => back(data, actions, async () => {
-      const fresh = await actions.ingredient(data);
-      replaceExpanded(handle, fresh ? build(fresh) : gone(data));
-    });
-    handle = openExpanded(el, build(card));
+    const refresh = async () => {
+      const fresh = await actions.ingredient(card);
+      replaceExpanded(handle, fresh ? build(fresh) : gone(card));
+    };
+    const build = (data) => back(data, actions, refresh);
+    handle = openExpanded(el, build(card), refresh);
   });
   onHold(el, () => openContext(el, ingredientActions(card, actions)));
   return el;

@@ -11,6 +11,7 @@ Work happens locally (this folder, PC server, test copies of the database). Home
 ## Production (Home Assistant)
 
 - Push to prod: `ha-app/push.sh`. It copies `kitchen/`, `migrations/`, `web/` and `ha-app/{config.yaml,Dockerfile}` to `/local_apps/kitchen` over `ssh homeassistant`, rebuilds the local app `local_kitchen` (about 40 s on the Pi) and starts it. Run it only when asked.
+- Recipe scans on prod: the image installs Claude Code (native installer, auto-update off), `sqlite3` and ImageMagick with JPEG/WebP/HEIC. Claude logs in with the app option `claude_token` (a `claude setup-token` token, set by the owner in the app's Configuration tab); the server reads it from `/data/options.json` into `CLAUDE_CODE_OAUTH_TOKEN`. Claude's own files live in `/data/claude`.
 - The image is plain `alpine:3.24` with Docker's init. The Home Assistant base image runs s6, which strips the environment (KITCHEN_*, TZ) before the server starts.
 - The live database is `/app_configs/local_kitchen/kitchen.db` on the box (`/config/kitchen.db` in the container), included in Home Assistant backups. `data/kitchen.db` here is only a dev copy; pull prod with `scp homeassistant:/app_configs/local_kitchen/kitchen.db data/` when fresh data is needed.
 - Sidebar: ingress panel "Kitchen" (admins only). All page addresses are relative so they work under the ingress path.
@@ -18,15 +19,21 @@ Work happens locally (this folder, PC server, test copies of the database). Home
 
 `data/kitchen.original.db` is the untouched copy from ~/Downloads. Never write to it.
 
+Next to the database live `images/` (kept dish photos, `recipe-<id>.jpg`) and `scans/` (photos being read; emptied at start). Adding a recipe needs the `claude` command on the machine running the server.
+
 ## Rules
 
 - Best before is treated as use by. An item is off from the day after its date. Never soften this.
 - `stock.expires` is a calendar date (`YYYY-MM-DD`), compared to the local date. Events (`added_at`, `updated_at`) are UTC timestamps (`...Z`).
 - Month-only labels mean the last day of that month; ranges use the earliest month.
 - "Off" and "days left" are computed in the `stock_status` view, never stored. `marked_off` is only for undated items known to be gone.
+- "Have" means the `on_hand` view: stock that is not off, plus ingredients with `always_in` set (water). Use it, never `stock_status` directly, when deciding what is missing.
+- Ingredient names are lowercase, enforced by a trigger on `ingredients`. A name is the whole food name without any brand; "oil" and "olive oil" are different ingredients.
+- Every table has a free-text `notes` column (semicolon-separated context for the owner and for Claude); new tables get one too.
 - Schema changes go in a new numbered file in `migrations/`, picked up in file-name order by `kitchen/db.py`. `PRAGMA user_version` tracks what ran.
-- One job per module: `db` (open, migrate, today), `stock`, `recipes`, `ingredients` (pantry cards: packs merged per ingredient), `shopping` (shopping list), `warnings` (hazard panel: expired stock grouped per ingredient, date and place), `meals` (today state, actions, carousel inputs), `carousel` (ranking only, no SQL), `api` (routes only). Same split in `web/js/views/`.
+- One job per module: `db` (open, migrate, today), `stock`, `recipes`, `ingredients` (pantry cards: packs merged per ingredient), `shopping` (shopping list), `warnings` (hazard panel: expired stock grouped per ingredient, date and place), `meals` (today state, actions, carousel inputs), `carousel` (ranking only, no SQL), `card_reader` (headless Claude reads recipe photos), `scans` (photo uploads and read jobs), `recipe_save` (checks and writes a confirmed recipe), `changes` (spots any database change), `api` (routes only). Same split in `web/js/views/`.
 - Recipe amounts live in `recipe_amounts`, one row per recipe, ingredient and box size (`serves`), as printed plus count, size and unit. Rows with `estimated` set are halved guesses from an early read: never do arithmetic on them. Only sizes a source printed are stored; never scale to a size that isn't there.
 - `web/index.html` is only a shell: a full-screen iframe of `web/app.html` (the real page). The shell owns the expand button (full screen of the outermost page plus keep-awake, never on a plain tap) and live reload (polls `/api/version`, which changes when any file in `web/` changes or the server restarts, then reloads only the frame). Changes to the shell itself (`index.html`, `shell.css`, `js/shell.js`, `js/awake.js`, `js/fullscreen.js`) need a manual refresh on the Echo.
 - Static files are served with `Cache-Control: no-cache` so a reload never runs stale modules.
+- Every open page follows data changes live: `kitchen/changes.py` checks the database every second (any writer, also Claude or the sqlite3 command line) and `GET api/changes?since=<token>` waits up to 25 s for a new token. On a new token the page reloads its data and any open card. A card being ticked off after Eaten is left alone so ticked rows stay.
 - Design: see `design_system/README.md`.

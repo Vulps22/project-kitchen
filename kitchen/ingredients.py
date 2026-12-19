@@ -5,6 +5,10 @@ def capitalised(name):
     return name[:1].upper() + name[1:]
 
 
+def names(conn):
+    return [dict(r) for r in conn.execute("SELECT id, name FROM ingredients ORDER BY name")]
+
+
 def _recipes_by_ingredient(conn):
     found = {}
     for row in conn.execute(

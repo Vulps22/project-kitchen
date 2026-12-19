@@ -1,8 +1,9 @@
 async function request(method, path, body) {
+  const form = body instanceof FormData;
   const res = await fetch(path, {
     method,
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body && !form ? { "content-type": "application/json" } : {},
+    body: form ? body : body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
@@ -12,6 +13,7 @@ async function request(method, path, body) {
 }
 
 export const api = {
+  changes: (since) => request("GET", since ? `api/changes?since=${encodeURIComponent(since)}` : "api/changes"),
   today: () => request("GET", "api/today"),
   carousel: () => request("GET", "api/carousel"),
   opinion: (recipeId, opinion) => request("PUT", `api/recipes/${recipeId}/opinion`, { opinion }),
@@ -24,4 +26,13 @@ export const api = {
   ingredients: () => request("GET", "api/ingredients"),
   recipe: (id) => request("GET", `api/recipes/${id}`),
   shop: (recipeId) => request("POST", "api/shopping", { recipe_id: recipeId }),
+  ingredientNames: () => request("GET", "api/ingredient-names"),
+  startScan: (files) => {
+    const form = new FormData();
+    for (const file of files) form.append("image", file, file.name);
+    return request("POST", "api/scans", form);
+  },
+  scan: (id) => request("GET", `api/scans/${id}`),
+  discardScan: (id) => request("DELETE", `api/scans/${id}`),
+  confirmScan: (id, draft, keepImage) => request("POST", `api/scans/${id}/confirm`, { draft, keep_image: keepImage }),
 };

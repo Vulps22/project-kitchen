@@ -14,3 +14,7 @@ panel_title: Kitchen
 map:
   - type: app_config
     read_only: false
+options:
+  claude_token: ""
+schema:
+  claude_token: password?

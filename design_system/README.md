@@ -16,7 +16,7 @@ Each card front keeps the original tonight card's text (label, big title, source
 
 ## Card language
 
-Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, coloured image placeholders. See `cards.md`. Adding recipes (the + button and the photo flow) is designed in `add-recipe.md`.
+Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, the dish photo or a coloured placeholder. See `cards.md`. Adding recipes (the blue + button bottom left and the photo flow) is in `add-recipe.md`.
 
 ## Rules
 
@@ -25,9 +25,9 @@ Every card on the page follows one language: tap to flip and expand, hold for ic
 - Full screen: a round expand button in the top-right corner, never automatic. Tapping it puts the **outermost page** into full screen: inside Home Assistant that is the whole Home Assistant page, so Silk's address bar goes but the sidebar stays (the owner does not want "kitchen mode"). It hides while full screen (it follows the browser's full-screen state, so Escape or leaving any other way brings it back) and while a card or panel is open, so it never covers their close buttons. It lives in the shell page (`web/index.html` + `web/js/shell.js`), which embeds the app in a frame, so live reloads of the frame keep full screen and keep-awake running.
 - Keep-awake: the same button starts `web/js/awake.js`, which loops `web/silence.wav` (the trick Echo Show owners use to stop Silk exiting) and resumes it when the page comes back into view; nothing plays until the button is pressed. Wake Lock is also requested where the browser allows it (https only).
 - One spacing scale (`--space-1` to `--space-7`); radii `--radius-s/m/l`. No other pixel values for gaps or padding.
-- Colour has meaning: green = tonight / everything in; amber = today or tomorrow / missing ingredient; red = past its date only. Everything else is neutral ink.
+- Colour has meaning: green = tonight / everything in / the main action; amber = today or tomorrow / missing ingredient / something Claude was unsure of; red = past its date only; blue = adding something (the + button, "new" marks). Everything else is neutral ink.
 - Time in words, relative: "expires in 3 days / 2 weeks / 5 months", "expired 2 days ago". Never a calendar date on cards.
-- Layout: carousel full width at the top. Directly under the cards, a centred Pantry | Recipes segmented control switches the view below it. Pantry view: a search box over a grid of ingredient cards, A to Z (two columns on phones). Out-of-date food lives behind the hazard button (see `cards.md`, Warnings). Recipes view: every recipe as a card, three to a row (one on phones). Phones stack the panels.
+- Layout: carousel full width at the top. Directly under the cards, a centred Pantry | Recipes segmented control switches the view below it. Pantry view: a search box over a grid of ingredient cards, A to Z (two columns on phones). Out-of-date food lives behind the hazard button (see `cards.md`, Warnings). Recipes view: a search box over every recipe as a card, A to Z, three to a row (one on phones). The search matches the recipe name or any of its ingredients ("garlic" shows every recipe with garlic). Both search boxes keep their text and focus when the page refreshes live. Phones stack the panels.
 - Segmented controls: joined buttons, no gap, one always selected; the selected one is filled and not clickable. Built by `web/js/views/segmented.js`.
 - Motion: cards flip and expand on tap, context buttons pop in over a dimmed view, round buttons pop when pressed, tiles lift on hover. Nothing else moves. Reduced motion turns it all off.
 - Hierarchy comes from depth and size (front card vs the stack), not from boxing every section the same way.
