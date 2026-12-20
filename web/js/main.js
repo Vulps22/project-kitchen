@@ -57,6 +57,7 @@ function showError(err) {
 }
 
 const actions = {
+  craving: (recipe, on) => run(() => api.craving(recipe.id, on)),
   opinion: (recipe, opinion) => run(() => api.opinion(recipe.id, recipe.opinion === opinion ? "none" : opinion)),
   eaten: async (recipe) => {
     await run(async () => {

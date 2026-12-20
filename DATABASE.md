@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 11 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 12 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -18,6 +18,7 @@ erDiagram
     recipes ||--o{ recipe_nutrition : "has per person"
     recipes ||--o{ meals : "is cooked as"
     recipes ||--o{ shopping_list : "asked for"
+    recipes ||--o{ cravings : "is fancied as"
     recipe_ingredients ||--o{ recipe_amounts : "per box size"
     recipe_ingredients ||--o{ recipe_ingredients : "alternative_to"
 ```
@@ -169,6 +170,22 @@ What the app has asked to buy, mirrored to the Home Assistant to-do list (`kitch
 
 A trigger (`stock_stores_shopping`) sets `stored_at` (and `done_at` if unset) on every open or bought row whose food the new stock counts for, however the stock was added.
 
+### cravings
+
+The craving flag: one tap on a recipe means "I quite fancy this soon", to be worked into the menu within 2 weeks. A one-off, not a lasting preference. Rows are kept as history, so cravings that keep coming back show up.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| recipe_id | integer | → recipes.id, deleted with it | At most one open flag per recipe |
+| flagged_at | timestamp | default now (UTC) | |
+| planned_day | date | | The day the planner put it on |
+| cleared_at | timestamp | set together with `cleared_by` | |
+| cleared_by | text | `cooked`, `unflagged`, `expired` | Cooked: a meal of it was eaten. Unflagged: tapped off. Expired: 14 days passed without it being chosen; it clears quietly (`kitchen/cravings.py`) |
+| notes | text | | |
+
+Two triggers clear the open flag when a meal of the recipe is eaten (inserted as eaten, or a planned meal marked eaten).
+
 ### preferences
 
 Free-text notes about the household for Claude (food likes, diet, portions).
@@ -198,6 +215,7 @@ Computed on every read, never stored.
 - `meals` by day, and one planned meal per day (unique).
 - `shopping_list`: one open row per ingredient (unique; open = not bought, stored or dropped).
 - `ingredient_names` by ingredient.
+- `cravings`: one open flag per recipe (unique).
 
 ## Size on 2026-12-20
 

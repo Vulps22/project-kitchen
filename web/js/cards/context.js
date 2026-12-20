@@ -7,7 +7,7 @@ function roundButton(action, { before, after }) {
   return h(
     "button",
     {
-      class: ["round", action.primary && "round-primary", action.on && "round-on"].filter(Boolean).join(" "),
+      class: ["round", action.primary && "round-primary", action.on && "round-on", action.end && "round-end"].filter(Boolean).join(" "),
       type: "button",
       "aria-label": action.label,
       "aria-pressed": action.on == null ? null : String(action.on),

@@ -16,6 +16,7 @@ export const api = {
   changes: (since) => request("GET", since ? `api/changes?since=${encodeURIComponent(since)}` : "api/changes"),
   today: () => request("GET", "api/today"),
   carousel: () => request("GET", "api/carousel"),
+  craving: (recipeId, on) => request("PUT", `api/recipes/${recipeId}/craving`, { on }),
   opinion: (recipeId, opinion) => request("PUT", `api/recipes/${recipeId}/opinion`, { opinion }),
   warnings: () => request("GET", "api/warnings"),
   recipes: () => request("GET", "api/recipes"),

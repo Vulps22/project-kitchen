@@ -3,7 +3,7 @@ import sqlite3
 
 from aiohttp import web
 
-from . import ingredients, meals, photos, recipe_save, recipes, shopping, stock, warnings
+from . import cravings, ingredients, meals, photos, recipe_save, recipes, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
@@ -120,6 +120,12 @@ async def recipe_detail(request):
 @routes.put("/api/recipes/{id}/opinion")
 async def recipe_opinion(request):
     recipes.set_opinion(_db(request), _id(request), await _body(request, "opinion", str))
+    return done()
+
+
+@routes.put("/api/recipes/{id}/craving")
+async def recipe_craving(request):
+    cravings.flag(_db(request), _id(request), await _body(request, "on", bool))
     return done()
 
 

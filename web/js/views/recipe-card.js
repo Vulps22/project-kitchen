@@ -62,6 +62,14 @@ const missing = (recipe) => recipe.needed - recipe.have > 0;
 const shop = (recipe, actions) =>
   ({ icon: "shopping-cart", label: "Add missing to shopping list", primary: true, run: () => actions.shop(recipe) });
 
+const craving = (recipe, actions) => ({
+  icon: "flag",
+  label: recipe.craving ? "No longer fancy this" : "Fancy this soon",
+  on: recipe.craving,
+  end: true,
+  run: () => actions.craving(recipe, !recipe.craving),
+});
+
 export function recipeActions(recipe, actions) {
   return [
     like(recipe, actions),
@@ -203,7 +211,7 @@ export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions,
       h("h2", { class: "expanded-title" }, recipe.name),
       meta(recipe),
     ),
-    !tickOff && actionRow(menu(recipe, actions), { after: refresh }),
+    !tickOff && actionRow([...menu(recipe, actions), craving(recipe, actions)], { after: refresh }),
     tickOff && h("p", { class: "expanded-note" }, "Tick what got used up."),
     portions(recipe, serves, repaint),
     h(

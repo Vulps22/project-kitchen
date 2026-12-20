@@ -1,6 +1,6 @@
 import json
 
-from . import stock
+from . import cravings, stock
 from .card_reader import NUTRIENTS
 from .errors import BadRequest, NotFound
 
@@ -65,6 +65,7 @@ def detail(conn, recipe_id):
         **dict(row),
         "sizes": sorted({a["serves"] for found in amounts.values() for a in found} | {n["serves"] for n in nutrition}),
         "nutrition": nutrition,
+        "craving": cravings.is_open(conn, recipe_id),
         "ingredients": ingredients,
         "stock": stock.for_ingredients(conn, [i["id"] for i in ingredients]),
     }

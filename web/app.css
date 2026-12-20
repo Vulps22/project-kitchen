@@ -377,6 +377,10 @@ body.busy button {
   color: var(--accent);
 }
 
+.round-end {
+  margin-left: auto;
+}
+
 .round-small {
   width: 36px;
   height: 36px;
