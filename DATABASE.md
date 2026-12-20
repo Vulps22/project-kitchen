@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 13 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 14 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -19,6 +19,8 @@ erDiagram
     recipes ||--o{ meals : "is cooked as"
     recipes ||--o{ shopping_list : "asked for"
     recipes ||--o{ cravings : "is fancied as"
+    plans ||--o{ meals : "planned"
+    plans ||--o{ shopping_list : "ordered"
     recipe_ingredients ||--o{ recipe_amounts : "per box size"
     recipe_ingredients ||--o{ recipe_ingredients : "alternative_to"
 ```
@@ -138,19 +140,36 @@ Nutrition per person, per box size and variant, as printed.
 | serving_g, energy_kj, energy_kcal, fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, protein_g, salt_g | real | | Per person |
 | notes | text | | |
 
+### plans
+
+One row per planning run. A full plan is the Sunday plan for a week (Sunday to Saturday dinners) with its order; a light plan is a quick midweek re-plan from what is in the house and on the order. Kept as history.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| week_start | date | the Sunday | The week the plan is for |
+| mode | text | `full`, `light` | |
+| reason | text | | Why it ran ("the Saturday plan", "skipped a meal", "asked to swap a meal") |
+| created_at | timestamp | default now (UTC) | |
+| notes | text | | Claude's summary of the week, shown on the plan view |
+
 ### meals
 
-What was planned, eaten or skipped, by day.
+What was planned and what happened, by day. A planned row is never overwritten or deleted: when a meal is eaten, skipped, swapped or re-planned, `outcome` records it on the planned row, and an eaten meal is always its own `eaten` row. So planned and eaten can be compared later.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | id | integer | primary key | |
 | day | date | `YYYY-MM-DD` | |
 | recipe_id | integer | → recipes.id | |
-| status | text | `planned`, `eaten`, `skipped` | At most one planned meal per day |
-| source | text | `plan`, `suggested`, `picked` | Who chose it |
+| status | text | `planned`, `eaten` (`skipped` is no longer written) | |
+| source | text | `plan`, `suggested`, `picked` | Who chose it: the planner, a carousel suggestion, or the owner |
 | updated_at | timestamp | default now (UTC) | |
-| notes | text | | |
+| notes | text | | For planner rows, the reason in plain words ("uses the mince before it goes") |
+| plan_id | integer | → plans.id | The planning run that made this row |
+| outcome | text | `eaten`, `skipped`, `swapped`, `replaced`; empty while open | What happened to a planned row. Eaten: this meal was eaten. Skipped: not eaten that day, or the day was skipped. Swapped: another meal took its place (cook tonight, swap, or a light re-plan). Replaced: the whole week was planned again before the lock |
+
+At most one open planned meal (no outcome) per day.
 
 ### shopping_list
 
@@ -163,11 +182,12 @@ What the app has asked to buy, mirrored to the Home Assistant to-do list (`kitch
 | recipe_id | integer | → recipes.id | The recipe that asked for it |
 | added_at | timestamp | default now (UTC) | |
 | done_at | timestamp | | Bought: ticked on the Home Assistant list (unticking clears it), or stored |
-| notes | text | | |
+| notes | text | | For a planner top-up, the reason |
 | amount | text | | The printed amount for the smallest printed box size, as printed; shown after the name on the list |
 | ha_uid | text | | The Home Assistant to-do item id, once pushed |
 | stored_at | timestamp | | Logged into the fridge or cupboard: a stock row for this food (or a kind of it) was added. The item then leaves the Home Assistant list |
-| dropped_at | timestamp | | Removed from the Home Assistant list by hand before it was stored |
+| dropped_at | timestamp | | Removed from the Home Assistant list by hand before it was stored, or its week was planned again |
+| plan_id | integer | → plans.id | The full plan that ordered it. A plan's order is pushed to Home Assistant from the day before its week starts (the Saturday), never earlier |
 
 A trigger (`stock_stores_shopping`) sets `stored_at` (and `done_at` if unset) on every open or bought row whose food the new stock counts for, however the stock was added.
 
@@ -189,15 +209,16 @@ Two triggers clear the open flag when a meal of the recipe is eaten (inserted as
 
 ### preferences
 
-Free-text notes about the household for Claude (food likes, diet, portions).
+Free-text notes about the household for Claude (food likes, safe foods, diet, portions, exclusions). Set in the Kitchen app's Configuration tab in Home Assistant (option `preferences`); on start the server replaces these rows with the option's list when it differs.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | id | integer | primary key | |
-| category | text | required | `food_preference`, `diet`, `household` |
-| topic | text | required | |
+| category | text | required | `food_preference`, `diet`, `household`, `exclusion` |
+| topic | text | required | For an exclusion, a food name: every recipe with a food whose name contains it (or a kind of that food) is never recommended, in the plan or the carousel |
 | note | text | required | |
 | added | date | default today | |
+| notes | text | | |
 
 ## Views
 
@@ -214,7 +235,8 @@ Computed on every read, never stored.
 ## Indexes
 
 - `recipe_ingredients` by recipe and by ingredient.
-- `meals` by day, and one planned meal per day (unique).
+- `meals` by day, and one open planned meal per day (unique).
+- `plans` by week.
 - `shopping_list`: one open row per ingredient (unique; open = not bought, stored or dropped).
 - `ingredient_names` by ingredient.
 - `cravings`: one open flag per recipe (unique).

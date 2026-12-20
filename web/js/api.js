@@ -15,6 +15,10 @@ async function request(method, path, body) {
 export const api = {
   changes: (since) => request("GET", since ? `api/changes?since=${encodeURIComponent(since)}` : "api/changes"),
   today: () => request("GET", "api/today"),
+  plan: () => request("GET", "api/plan"),
+  planWeek: () => request("POST", "api/plan"),
+  skipMeal: (id) => request("POST", `api/plan/meals/${id}/skip`),
+  swapMeal: (id) => request("POST", `api/plan/meals/${id}/swap`),
   carousel: () => request("GET", "api/carousel"),
   craving: (recipeId, on) => request("PUT", `api/recipes/${recipeId}/craving`, { on }),
   opinion: (recipeId, opinion) => request("PUT", `api/recipes/${recipeId}/opinion`, { opinion }),

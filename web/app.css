@@ -752,6 +752,50 @@ body.busy button {
   color: var(--soon);
 }
 
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.plan-status {
+  color: var(--ink-2);
+}
+
+.plan-week + .plan-week {
+  margin-top: var(--space-7);
+}
+
+.plan-heading {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.plan-summary {
+  max-width: 70ch;
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--ink-2);
+}
+
+.plan-subheading {
+  margin: var(--space-6) 0 var(--space-4);
+  font-size: var(--text-m);
+  font-weight: 650;
+}
+
+.plan-quiet {
+  margin-top: auto;
+  color: var(--ink-2);
+  font-size: var(--text-s);
+}
+
+.plan-done {
+  opacity: 0.55;
+}
+
 .hazard {
   position: fixed;
   z-index: 300;

@@ -3,6 +3,7 @@ import { renderAdd } from "./views/add.js";
 import { refreshFood } from "./views/add-food.js";
 import { advance, expandEaten, renderHero, showFirst, showRecipe } from "./views/hero.js";
 import { renderPantry } from "./views/pantry.js";
+import { renderPlan } from "./views/plan.js";
 import { TONES, openRecipe } from "./views/recipe-card.js";
 import { closeExpanded, refreshExpanded } from "./cards/expand.js";
 import { closeContext } from "./cards/context.js";
@@ -22,14 +23,15 @@ const RETRY_MS = 5_000;
 let carouselIds = new Set();
 
 async function load() {
-  const [today, cards, recipes, ingredients, warnings] = await Promise.all([
-    api.today(), api.carousel(), api.recipes(), api.ingredients(), api.warnings(),
+  const [today, cards, recipes, ingredients, warnings, plan] = await Promise.all([
+    api.today(), api.carousel(), api.recipes(), api.ingredients(), api.warnings(), api.plan(),
   ]);
   carouselIds = new Set(cards.map((c) => c.id));
   renderHero($("hero"), cards, today, actions);
   renderPantry($("pantry"), ingredients, actions);
   renderWarnings($("hazard"), warnings, actions);
   renderRecipes($("recipes"), recipes, cards.find((c) => c.planned_day === today.date)?.id, actions);
+  renderPlan($("plan"), plan, actions);
 }
 
 async function run(task) {
@@ -57,6 +59,9 @@ function showError(err) {
 }
 
 const actions = {
+  planWeek: () => run(() => api.planWeek()),
+  skipMeal: (id) => run(() => api.skipMeal(id)),
+  swapMeal: (id) => run(() => api.swapMeal(id)),
   craving: (recipe, on) => run(() => api.craving(recipe.id, on)),
   opinion: (recipe, opinion) => run(() => api.opinion(recipe.id, recipe.opinion === opinion ? "none" : opinion)),
   eaten: async (recipe) => {
@@ -103,7 +108,7 @@ const actions = {
 
 const sticky = stickyHero({
   hero: $("hero"),
-  below: [$("views"), $("pantry-view"), $("recipes-view")],
+  below: [$("views"), $("pantry-view"), $("recipes-view"), $("plan-view")],
   boundaryEl: $("views"),
   thresholdFraction: UNSTICK_FRACTION,
 });
@@ -120,7 +125,7 @@ whenIdle(IDLE_MS, {
   stop: () => clearInterval(autoplay),
 });
 renderAdd($("add"), actions);
-renderSwitcher($("views"), { pantry: $("pantry-view"), recipes: $("recipes-view") });
+renderSwitcher($("views"), { pantry: $("pantry-view"), recipes: $("recipes-view"), plan: $("plan-view") });
 async function followChanges() {
   let token = null;
   for (;;) {

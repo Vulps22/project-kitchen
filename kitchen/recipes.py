@@ -71,6 +71,11 @@ def detail(conn, recipe_id):
     }
 
 
+def ready(conn, recipe_id):
+    row = conn.execute("SELECT needed - have FROM what_can_i_cook WHERE recipe_id = ?", (recipe_id,)).fetchone()
+    return row is not None and row[0] == 0
+
+
 def set_opinion(conn, recipe_id, opinion):
     if opinion not in OPINIONS:
         raise BadRequest(f"opinion must be one of {', '.join(OPINIONS)}")

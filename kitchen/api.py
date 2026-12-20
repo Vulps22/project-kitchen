@@ -3,7 +3,7 @@ import sqlite3
 
 from aiohttp import web
 
-from . import cravings, ingredients, meals, photos, recipe_save, recipes, shopping, stock, warnings
+from . import cravings, ingredients, meals, photos, plans, recipe_save, recipes, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
@@ -15,6 +15,7 @@ CHANGES = web.AppKey("changes")
 IMAGES = web.AppKey("images")
 FOOD = web.AppKey("food")
 OPTIONS = web.AppKey("options")
+PLANNER = web.AppKey("planner")
 
 
 def _db(request):
@@ -69,14 +70,44 @@ async def carousel(request):
 
 @routes.post("/api/today/eaten")
 async def eaten(request):
-    meals.eaten(_db(request), await _body(request, "recipe_id", int))
+    if meals.eaten(_db(request), await _body(request, "recipe_id", int)):
+        request.app[PLANNER].request_light("ate something else")
     return web.json_response(meals.today(_db(request)))
 
 
 @routes.post("/api/today/choose")
 async def choose(request):
-    meals.choose(_db(request), await _body(request, "recipe_id", int))
+    if meals.choose(_db(request), await _body(request, "recipe_id", int)):
+        request.app[PLANNER].request_light("picked something else tonight")
     return web.json_response(meals.today(_db(request)))
+
+
+@routes.get("/api/plan")
+async def plan_view(request):
+    planner = request.app[PLANNER]
+    return web.json_response({**plans.view(_db(request), planner.today()), **planner.state()})
+
+
+@routes.post("/api/plan")
+async def plan_start(request):
+    request.app[PLANNER].start_full()
+    return done()
+
+
+@routes.post("/api/plan/meals/{id}/skip")
+async def plan_skip(request):
+    day = meals.skip(_db(request), _id(request))
+    request.app[PLANNER].request_light("skipped a meal", day=day)
+    return done()
+
+
+@routes.post("/api/plan/meals/{id}/swap")
+async def plan_swap(request):
+    meal = meals.open_meal(_db(request), _id(request))
+    swap = {"day": meal["day"], "recipe_id": meal["recipe_id"], "name": meal["name"]}
+    if not request.app[PLANNER].request_light("asked to swap a meal", day=meal["day"], swap=swap):
+        raise BadRequest("that meal is not part of a plan")
+    return done()
 
 
 @routes.delete("/api/stock/{id}")
@@ -125,7 +156,10 @@ async def recipe_opinion(request):
 
 @routes.put("/api/recipes/{id}/craving")
 async def recipe_craving(request):
-    cravings.flag(_db(request), _id(request), await _body(request, "on", bool))
+    on = await _body(request, "on", bool)
+    cravings.flag(_db(request), _id(request), on)
+    if on and recipes.ready(_db(request), _id(request)):
+        request.app[PLANNER].request_light("fancied a recipe that is all in")
     return done()
 
 

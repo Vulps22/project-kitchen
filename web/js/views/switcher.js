@@ -4,6 +4,7 @@ import { segmented } from "./segmented.js";
 const VIEWS = [
   { key: "pantry", label: "Pantry" },
   { key: "recipes", label: "Recipes" },
+  { key: "plan", label: "Plan" },
 ];
 let current = "pantry";
 

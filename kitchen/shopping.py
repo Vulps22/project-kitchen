@@ -28,11 +28,22 @@ def missing_for(conn, recipe_id):
     ]
 
 
-def add(conn, ingredient_id, recipe_id=None, amount=None):
-    return conn.execute(
-        "INSERT OR IGNORE INTO shopping_list (ingredient_id, recipe_id, amount) VALUES (?, ?, ?)",
-        (ingredient_id, recipe_id, amount),
+def add(conn, ingredient_id, recipe_id=None, amount=None, plan_id=None, notes=None):
+    added = conn.execute(
+        "INSERT OR IGNORE INTO shopping_list (ingredient_id, recipe_id, amount, plan_id, notes) VALUES (?, ?, ?, ?, ?)",
+        (ingredient_id, recipe_id, amount, plan_id, notes),
     ).rowcount
+    if not added and plan_id is not None:
+        conn.execute(
+            f"UPDATE shopping_list SET plan_id = ? WHERE ingredient_id = ? AND plan_id IS NULL AND {OPEN}",
+            (plan_id, ingredient_id),
+        )
+    return added
+
+
+def drop_plan(conn, plan_ids):
+    marks = ", ".join("?" * len(plan_ids))
+    conn.execute(f"UPDATE shopping_list SET dropped_at = {NOW} WHERE plan_id IN ({marks}) AND {OPEN}", tuple(plan_ids))
 
 
 def add_missing(conn, recipe_id):
@@ -43,6 +54,15 @@ def add_missing(conn, recipe_id):
         )
 
 
+def on_order(conn):
+    return {
+        row[0]
+        for row in conn.execute(
+            "SELECT ingredient_id FROM shopping_list WHERE stored_at IS NULL AND dropped_at IS NULL"
+        )
+    }
+
+
 def summary(row):
     return f"{row['name']} · {row['amount']}" if row["amount"] else row["name"]
 
@@ -50,7 +70,10 @@ def summary(row):
 def to_push(conn):
     return conn.execute(
         f"""SELECT s.id, i.name, s.amount FROM shopping_list s JOIN ingredients i ON i.id = s.ingredient_id
-            WHERE {OPEN} AND s.ha_uid IS NULL ORDER BY s.id"""
+            LEFT JOIN plans p ON p.id = s.plan_id
+            WHERE {OPEN} AND s.ha_uid IS NULL
+              AND (p.week_start IS NULL OR p.week_start <= date('now', 'localtime', '+1 day'))
+            ORDER BY s.id"""
     ).fetchall()
 
 
