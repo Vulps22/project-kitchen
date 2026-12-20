@@ -3,21 +3,9 @@ import { icon } from "../icons.js";
 import { actionRow } from "../cards/context.js";
 import { openSheet } from "../cards/sheet.js";
 import { confirmPage } from "./recipe-confirm.js";
+import { pickPhotos } from "../pick.js";
 
 const POLL_MS = 1000;
-
-function pickPhotos(onPicked, { camera }) {
-  const input = h("input", { type: "file", accept: "image/*", capture: camera && "environment", multiple: !camera, hidden: true });
-  const done = () => {
-    const files = [...input.files];
-    input.remove();
-    onPicked(files);
-  };
-  input.addEventListener("change", done);
-  input.addEventListener("cancel", done);
-  document.body.append(input);
-  input.click();
-}
 
 export function addRecipe(button, actions) {
   let sheet = null;

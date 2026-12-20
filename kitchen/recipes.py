@@ -1,13 +1,15 @@
 import json
 
 from . import stock
+from .card_reader import NUTRIENTS
 from .errors import BadRequest, NotFound
 
 OPINIONS = ("none", "liked", "disliked")
 
 SUMMARY_SQL = """
 SELECT w.recipe_id AS id, w.recipe AS name, w.source, w.card_code, w.needed, w.have, w.missing,
-  (SELECT MIN(s.days_left) FROM recipe_ingredients ri JOIN stock_status s ON s.ingredient_id = ri.ingredient_id
+  (SELECT MIN(s.days_left) FROM recipe_ingredients ri JOIN counts_for c ON c.ingredient_id = ri.ingredient_id
+    JOIN stock_status s ON s.ingredient_id = c.stocked_id
     WHERE ri.recipe_id = w.recipe_id AND s.status = 'ok') AS soonest_days_left,
   (SELECT n.energy_kcal FROM recipe_nutrition n WHERE n.recipe_id = w.recipe_id AND n.variant = 'standard'
     ORDER BY n.serves LIMIT 1) AS kcal,
@@ -50,9 +52,19 @@ def detail(conn, recipe_id):
             (recipe_id,),
         )
     ]
+    nutrition = [
+        dict(n)
+        for n in conn.execute(
+            f"""SELECT n.variant, n.serves, i.name AS swap, {", ".join(f"n.{k}" for k in NUTRIENTS)}
+               FROM recipe_nutrition n LEFT JOIN ingredients i ON i.id = n.swap_ingredient_id
+               WHERE n.recipe_id = ? ORDER BY n.serves, n.variant <> 'standard', n.variant""",
+            (recipe_id,),
+        )
+    ]
     return {
         **dict(row),
-        "sizes": sorted({a["serves"] for found in amounts.values() for a in found}),
+        "sizes": sorted({a["serves"] for found in amounts.values() for a in found} | {n["serves"] for n in nutrition}),
+        "nutrition": nutrition,
         "ingredients": ingredients,
         "stock": stock.for_ingredients(conn, [i["id"] for i in ingredients]),
     }
@@ -69,7 +81,8 @@ def expiring_by_recipe(conn, within_days):
     found = {}
     for row in conn.execute(
         """SELECT DISTINCT ri.recipe_id, s.item, s.days_left
-           FROM recipe_ingredients ri JOIN stock_status s ON s.ingredient_id = ri.ingredient_id
+           FROM recipe_ingredients ri JOIN counts_for c ON c.ingredient_id = ri.ingredient_id
+           JOIN stock_status s ON s.ingredient_id = c.stocked_id
            WHERE s.status = 'ok' AND s.days_left <= ?
            ORDER BY s.days_left, s.item""",
         (within_days,),

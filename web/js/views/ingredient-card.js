@@ -3,7 +3,7 @@ import { expiryText, expiryTone } from "../dates.js";
 import { onHold } from "../cards/hold.js";
 import { actionRow, openContext } from "../cards/context.js";
 import { openExpanded, replaceExpanded } from "../cards/expand.js";
-import { TONES } from "./recipe-card.js";
+import { TONES, photo } from "./recipe-card.js";
 
 function tone(card) {
   return (card.id ?? card.packs[0].id) % TONES;
@@ -49,7 +49,7 @@ function recipeTile(recipe, actions) {
 
 function gone(card) {
   return [
-    h("div", { class: `expanded-image tone-${tone(card)}` }),
+    photo("expanded-image", card, tone(card)),
     h("div", { class: "expanded-head" },
       h("h2", { class: "expanded-title" }, card.name),
       h("p", { class: "ingredient-time time-none" }, "None left in the house")),
@@ -59,7 +59,7 @@ function gone(card) {
 function back(card, actions, refresh) {
   const pack = lead(card);
   return [
-    h("div", { class: `expanded-image tone-${tone(card)}` }),
+    photo("expanded-image", card, tone(card)),
     h("div", { class: "expanded-head" },
       h("h2", { class: "expanded-title" }, card.name),
       h("p", { class: "meta" }, quantity(card)),
@@ -83,7 +83,7 @@ export function ingredientCard(card, actions) {
   const el = h(
     "li",
     { class: "tile" },
-    h("div", { class: `tile-image tone-${tone(card)}`, "aria-hidden": "true" }),
+    photo("tile-image", card, tone(card)),
     h("div", { class: "tile-body" },
       h("p", { class: "tile-name" }, card.name),
       h("p", { class: "tile-qty" }, quantity(card)),

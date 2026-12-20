@@ -12,12 +12,31 @@ const PLACES = [
   { key: "missing", label: "Missing" },
 ];
 
+const LOAD_AHEAD = "400px";
+const shown = new Set();
+const show = (el, url) => {
+  el.style.backgroundImage = `url("${url}")`;
+  shown.add(url);
+};
+const showWhenNear = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    show(entry.target, entry.target.dataset.photo);
+    showWhenNear.unobserve(entry.target);
+  }
+}, { rootMargin: LOAD_AHEAD });
+
 export function photo(kind, recipe, tone) {
-  return h("div", {
-    class: `${kind} tone-${tone}${recipe.image ? " has-photo" : ""}`,
-    style: recipe.image ? `background-image: url("api/images/${encodeURIComponent(recipe.image)}")` : null,
-    "aria-hidden": "true",
-  });
+  const el = h("div", { class: `${kind} tone-${tone}${recipe.image ? " has-photo" : ""}`, "aria-hidden": "true" });
+  if (!recipe.image) return el;
+  const url = `api/images/${encodeURIComponent(recipe.image)}`;
+  if (shown.has(url)) {
+    show(el, url);
+  } else {
+    el.dataset.photo = url;
+    showWhenNear.observe(el);
+  }
+  return el;
 }
 
 export function meta(recipe) {
@@ -55,8 +74,68 @@ function printed(ingredient, serves) {
   return ingredient.amounts.find((a) => a.serves === serves)?.printed ?? null;
 }
 
-function slots(recipe) {
-  const serves = Math.min(...recipe.sizes);
+const PEOPLE = [1, 2, 3, 4];
+const SERVES_KEY = "kitchen.serves";
+const NUTRIENTS = [
+  ["energy_kcal", "Energy", "kcal"],
+  ["fat_g", "Fat", "g"],
+  ["sat_fat_g", "Saturates", "g"],
+  ["carbs_g", "Carbohydrate", "g"],
+  ["sugars_g", "Sugars", "g"],
+  ["fibre_g", "Fibre", "g"],
+  ["protein_g", "Protein", "g"],
+  ["salt_g", "Salt", "g"],
+];
+
+const people = (n) => `${n} ${n === 1 ? "person" : "people"}`;
+
+function chosenServes(recipe) {
+  const wanted = Number(localStorage.getItem(SERVES_KEY)) || null;
+  if (!recipe.sizes.length) return null;
+  if (wanted == null) return Math.min(...recipe.sizes);
+  return recipe.sizes.reduce((best, n) => (Math.abs(n - wanted) < Math.abs(best - wanted) ? n : best));
+}
+
+function portions(recipe, serves, onPick) {
+  if (!recipe.sizes.length) return null;
+  return h("div", { class: "portions", role: "group", "aria-label": "Portions" },
+    PEOPLE.map((n) => {
+      const printedFor = recipe.sizes.includes(n);
+      return h("button", {
+        class: `portion${n === serves ? " portion-on" : ""}`,
+        type: "button",
+        disabled: !printedFor,
+        "aria-pressed": String(n === serves),
+        "aria-label": printedFor ? people(n) : `${people(n)}: not printed on this recipe`,
+        onclick: (e) => {
+          e.stopPropagation();
+          localStorage.setItem(SERVES_KEY, String(n));
+          onPick?.();
+        },
+      }, Array.from({ length: n }, () => icon("user")));
+    }));
+}
+
+function nutritionTable(recipe, serves) {
+  if (!recipe.nutrition.length) return null;
+  const printedFor = recipe.nutrition.reduce((best, n) => (Math.abs(n.serves - serves) < Math.abs(best - serves) ? n.serves : best), recipe.nutrition[0].serves);
+  const columns = recipe.nutrition.filter((n) => n.serves === printedFor);
+  const heading = (n) => (n.swap ? `With ${n.swap}` : n.variant === "standard" ? "" : n.variant);
+  const amount = (value, unit) => (value == null ? "" : `${Number(value.toFixed(unit === "kcal" ? 0 : 2))}${unit === "kcal" ? " kcal" : " g"}`);
+  return [
+    h("h3", { class: "expanded-section" }, "Nutrition per person"),
+    printedFor !== serves && h("p", { class: "expanded-note" }, `As printed for ${people(printedFor)}`),
+    h("table", { class: "ingredient-table nutrition-table" },
+      columns.length > 1 && h("thead", {}, h("tr", {}, h("th", {}), columns.map((n) => h("th", {}, heading(n) || "As printed")))),
+      h("tbody", {}, NUTRIENTS
+        .filter(([key]) => columns.some((n) => n[key] != null))
+        .map(([key, label, unit]) => h("tr", {},
+          h("td", { class: "cell-name" }, label),
+          columns.map((n) => h("td", { class: "cell-qty" }, amount(n[key], unit))))))),
+  ];
+}
+
+function slots(recipe, serves) {
   const alternatives = new Map();
   for (const ing of recipe.ingredients) {
     if (ing.alternative_to != null) alternatives.set(ing.alternative_to, [...(alternatives.get(ing.alternative_to) ?? []), ing]);
@@ -66,7 +145,7 @@ function slots(recipe) {
     .map((ing) => {
       const options = [ing, ...(alternatives.get(ing.row) ?? [])];
       const ids = new Set(options.map((o) => o.id));
-      const packs = recipe.stock.filter((s) => ids.has(s.ingredient_id) && s.status !== "off");
+      const packs = recipe.stock.filter((s) => s.counts_for.some((id) => ids.has(id)) && s.status !== "off");
       return {
         name: options.map((o) => o.name).join(" or "),
         qty: printed(ing, serves),
@@ -110,10 +189,11 @@ export function planActions(recipe, actions) {
   ];
 }
 
-export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions, actions, refresh }) {
+export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions, actions, refresh, repaint }) {
   const eyebrow = typeof label === "function" ? label(recipe) : label;
+  const serves = chosenServes(recipe);
   const groups = Object.fromEntries(PLACES.map((p) => [p.key, []]));
-  for (const slot of slots(recipe)) groups[slot.pack ? slot.pack.place : slot.have ? "always" : "missing"].push(slot);
+  for (const slot of slots(recipe, serves)) groups[slot.pack ? slot.pack.place : slot.have ? "always" : "missing"].push(slot);
   return [
     photo("expanded-image", recipe, tone),
     h(
@@ -125,6 +205,7 @@ export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions,
     ),
     !tickOff && actionRow(menu(recipe, actions), { after: refresh }),
     tickOff && h("p", { class: "expanded-note" }, "Tick what got used up."),
+    portions(recipe, serves, repaint),
     h(
       "table",
       { class: "ingredient-table" },
@@ -137,12 +218,18 @@ export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions,
         ),
       ),
     ),
+    ...(nutritionTable(recipe, serves) ?? []),
   ];
 }
 
 export function openRecipe(source, recipe, { label, tone, tickOff, menu }, actions) {
   let handle = null;
-  const refresh = async () => replaceExpanded(handle, build(await actions.recipe(recipe.id)));
-  const build = (data) => recipeBack(data, { label, tone, tickOff, menu, actions, refresh });
+  let current = recipe;
+  const refresh = async () => {
+    current = await actions.recipe(recipe.id);
+    replaceExpanded(handle, build(current));
+  };
+  const repaint = () => replaceExpanded(handle, build(current));
+  const build = (data) => recipeBack(data, { label, tone, tickOff, menu, actions, refresh, repaint });
   handle = openExpanded(source, build(recipe), tickOff ? null : refresh);
 }

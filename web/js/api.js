@@ -35,4 +35,16 @@ export const api = {
   scan: (id) => request("GET", `api/scans/${id}`),
   discardScan: (id) => request("DELETE", `api/scans/${id}`),
   confirmScan: (id, draft, keepImage) => request("POST", `api/scans/${id}/confirm`, { draft, keep_image: keepImage }),
+  food: () => request("GET", "api/food"),
+  discardFood: () => request("DELETE", "api/food"),
+  confirmFood: () => request("POST", "api/food/confirm"),
+  retryFoodLine: (id) => request("POST", `api/food/lines/${id}/retry`),
+  removeFoodLine: (id) => request("DELETE", `api/food/lines/${id}`),
+  editFoodRow: (id, changes) => request("PATCH", `api/food/rows/${id}`, { changes }),
+  removeFoodRow: (id) => request("DELETE", `api/food/rows/${id}`),
+  foodImage: (id, file) => {
+    const form = new FormData();
+    form.append("image", file, file.name);
+    return request("POST", `api/food/rows/${id}/image`, form);
+  },
 };

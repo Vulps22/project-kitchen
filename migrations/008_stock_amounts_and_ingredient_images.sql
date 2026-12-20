@@ -1,0 +1,4 @@
+ALTER TABLE stock ADD COLUMN count REAL CHECK (count IS NULL OR count > 0);
+ALTER TABLE stock ADD COLUMN size REAL CHECK (size IS NULL OR size > 0);
+ALTER TABLE stock ADD COLUMN unit TEXT;
+ALTER TABLE ingredients ADD COLUMN image TEXT;

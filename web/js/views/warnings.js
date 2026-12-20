@@ -4,7 +4,7 @@ import { printedDate } from "../dates.js";
 import { onHold } from "../cards/hold.js";
 import { closeContext, openContextRow } from "../cards/context.js";
 import { openSheet } from "../cards/sheet.js";
-import { TONES } from "./recipe-card.js";
+import { TONES, photo } from "./recipe-card.js";
 
 let panel = null;
 let latest = [];
@@ -72,7 +72,7 @@ function tile(warning) {
   const el = h(
     "li",
     { class: "tile warning-tile" },
-    h("div", { class: `tile-image tone-${tone}`, "aria-hidden": "true" }),
+    photo("tile-image", warning, tone),
     h(
       "div",
       { class: "tile-body" },

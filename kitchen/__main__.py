@@ -1,12 +1,15 @@
 import asyncio
 import json
 import os
+import ssl
 from pathlib import Path
 
 from aiohttp import web
 
-from .api import CHANGES, DB, IMAGES, SCANS, WEB, errors, no_cache, routes
+from . import photos
+from .api import CHANGES, DB, FOOD, IMAGES, SCANS, WEB, errors, no_cache, routes
 from .changes import Changes
+from .food import FoodList
 from .db import open_db
 from .scans import Scans
 
@@ -14,6 +17,12 @@ from .scans import Scans
 async def watch_changes(app):
     app[CHANGES] = Changes(app[DB])
     task = asyncio.create_task(app[CHANGES].watch())
+    yield
+    task.cancel()
+
+
+async def tidy_photos(app):
+    task = asyncio.create_task(photos.tidy(app[DB], app[IMAGES]))
     yield
     task.cancel()
 
@@ -38,13 +47,20 @@ def main():
     app[DB] = open_db(db_path)
     app[SCANS] = Scans(data / "scans", db_path)
     app[IMAGES] = data / "images"
+    speech_model = Path(os.environ.get("KITCHEN_SPEECH_MODEL", "data/models/kroko")).resolve()
+    app[FOOD] = FoodList(data / "food", db_path, speech_model, lambda: app[CHANGES].bump())
     app.cleanup_ctx.append(watch_changes)
+    app.cleanup_ctx.append(tidy_photos)
     app[WEB] = web_dir
     app.add_routes(routes)
     app.router.add_get("/", lambda _: web.FileResponse(web_dir / "index.html"))
     app.router.add_static("/", web_dir)
-    print(f"kitchen on http://{host}:{port}", flush=True)
-    web.run_app(app, host=host, port=int(port), print=None, access_log=None)
+    tls = None
+    if cert := os.environ.get("KITCHEN_CERT"):
+        tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+        tls.load_cert_chain(cert, os.environ["KITCHEN_KEY"])
+    print(f"kitchen on {'https' if tls else 'http'}://{host}:{port}", flush=True)
+    web.run_app(app, host=host, port=int(port), ssl_context=tls, print=None, access_log=None)
 
 
 main()

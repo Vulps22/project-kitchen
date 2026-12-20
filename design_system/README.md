@@ -16,7 +16,7 @@ Each card front keeps the original tonight card's text (label, big title, source
 
 ## Card language
 
-Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, the dish photo or a coloured placeholder. See `cards.md`. Adding recipes (the blue + button bottom left and the photo flow) is in `add-recipe.md`.
+Every card on the page follows one language: tap to flip and expand, hold for icon-only context buttons, relative time, the dish photo or a coloured placeholder. See `cards.md`. Adding recipes (the blue + button bottom left and the photo flow) is in `add-recipe.md`; adding food by voice is in `add-stock.md`.
 
 ## Rules
 

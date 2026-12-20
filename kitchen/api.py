@@ -1,10 +1,9 @@
 import logging
-import shutil
 import sqlite3
 
 from aiohttp import web
 
-from . import ingredients, meals, recipe_save, recipes, shopping, stock, warnings
+from . import ingredients, meals, photos, recipe_save, recipes, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
@@ -14,17 +13,22 @@ WEB = web.AppKey("web")
 SCANS = web.AppKey("scans")
 CHANGES = web.AppKey("changes")
 IMAGES = web.AppKey("images")
+FOOD = web.AppKey("food")
 
 
 def _db(request):
     return request.app[DB]
 
 
-def _id(request):
+def _number_in(request, key):
     try:
-        return int(request.match_info["id"])
+        return int(request.match_info[key])
     except ValueError:
-        raise BadPath("id must be a number") from None
+        raise BadPath(f"{key} must be a number") from None
+
+
+def _id(request):
+    return _number_in(request, "id")
 
 
 async def _body(request, key, kind):
@@ -149,17 +153,73 @@ async def scan_confirm(request):
     scans, scan_id = request.app[SCANS], request.match_info["scan"]
     draft = await _body(request, "draft", dict)
     keep = (await request.json()).get("keep_image") is True
-    images = request.app[IMAGES]
+    images, conn = request.app[IMAGES], _db(request)
 
     def store(recipe_id):
-        images.mkdir(parents=True, exist_ok=True)
-        name = f"recipe-{recipe_id}.jpg"
-        shutil.copyfile(scans.image(scan_id), images / name)
-        return name
+        photos.point(conn, images, "recipe", recipe_id, photos.keep(scans.image(scan_id), images, "recipe", recipe_id))
 
-    saved = recipe_save.save(_db(request), draft, store if keep else None)
+    saved = recipe_save.save(conn, draft, store if keep else None)
     scans.discard(scan_id)
     return web.json_response(saved)
+
+
+@routes.get("/api/food")
+async def food_state(request):
+    return web.json_response(request.app[FOOD].state(_db(request)))
+
+
+@routes.delete("/api/food")
+async def food_discard(request):
+    request.app[FOOD].discard()
+    return done()
+
+
+@routes.get("/api/food/listen")
+async def food_listen(request):
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    await request.app[FOOD].listen(ws)
+    return ws
+
+
+@routes.post("/api/food/lines/{line}/retry")
+async def food_retry(request):
+    request.app[FOOD].retry(_number_in(request, "line"))
+    return done()
+
+
+@routes.delete("/api/food/lines/{line}")
+async def food_remove_line(request):
+    request.app[FOOD].remove_line(_number_in(request, "line"))
+    return done()
+
+
+@routes.patch("/api/food/rows/{row}")
+async def food_edit_row(request):
+    request.app[FOOD].edit_row(_number_in(request, "row"), await _body(request, "changes", dict), _db(request))
+    return done()
+
+
+@routes.delete("/api/food/rows/{row}")
+async def food_remove_row(request):
+    request.app[FOOD].remove_row(_number_in(request, "row"))
+    return done()
+
+
+@routes.post("/api/food/rows/{row}/image")
+async def food_row_image(request):
+    await request.app[FOOD].set_image(_number_in(request, "row"), await request.multipart())
+    return done()
+
+
+@routes.get("/api/food/rows/{row}/image")
+async def food_row_image_file(request):
+    return web.FileResponse(request.app[FOOD].image(_number_in(request, "row")))
+
+
+@routes.post("/api/food/confirm")
+async def food_confirm(request):
+    return web.json_response({"added": request.app[FOOD].confirm(_db(request), request.app[IMAGES])})
 
 
 @routes.get("/api/images/{name}")
@@ -168,7 +228,10 @@ async def image(request):
     path = request.app[IMAGES] / name
     if "/" in name or name.startswith(".") or not path.is_file():
         raise NotFound("no such image")
-    return web.FileResponse(path)
+    response = web.FileResponse(path)
+    if photos.cacheable(name):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return response
 
 
 @web.middleware
@@ -187,5 +250,5 @@ async def errors(request, handler):
 @web.middleware
 async def no_cache(request, handler):
     response = await handler(request)
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers.setdefault("Cache-Control", "no-cache")
     return response

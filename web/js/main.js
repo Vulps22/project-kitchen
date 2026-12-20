@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { renderAdd } from "./views/add.js";
+import { refreshFood } from "./views/add-food.js";
 import { advance, expandEaten, renderHero, showFirst, showRecipe } from "./views/hero.js";
 import { renderPantry } from "./views/pantry.js";
 import { TONES, openRecipe } from "./views/recipe-card.js";
@@ -124,7 +125,7 @@ async function followChanges() {
   for (;;) {
     try {
       const next = (await api.changes(token)).token;
-      if (token && next !== token) await Promise.all([load(), refreshExpanded()]);
+      if (token && next !== token) await Promise.all([load(), refreshExpanded(), refreshFood()]);
       token = next;
     } catch {
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS));

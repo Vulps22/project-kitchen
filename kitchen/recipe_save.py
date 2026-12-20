@@ -1,26 +1,9 @@
+from . import checks, ingredients
 from .card_reader import NUTRIENTS
 from .db import transaction
 from .errors import BadRequest, NotFound
 
 AMOUNT_FIELDS = ("printed", "count", "size", "unit", "notes")
-
-
-def _text(value, where, required=False):
-    if value is None or isinstance(value, str) and not value.strip():
-        if required:
-            raise BadRequest(f"{where} is empty")
-        return None
-    if not isinstance(value, str):
-        raise BadRequest(f"{where} must be text")
-    return value.strip()
-
-
-def _number(value, where, zero=False):
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0 or value == 0 and not zero:
-        raise BadRequest(f"{where} must be a number {'of 0 or more' if zero else 'above 0'}")
-    return value
 
 
 def _serves(value, where):
@@ -59,15 +42,9 @@ def clean(draft):
     ingredients = []
     for n, item in enumerate(raw):
         where = f"ingredient {n + 1}"
-        if not isinstance(item, dict) or not isinstance(item.get("ingredient"), dict):
+        if not isinstance(item, dict):
             raise BadRequest(f"{where} is malformed")
-        ref = item["ingredient"]
-        if "id" in ref:
-            if isinstance(ref["id"], bool) or not isinstance(ref["id"], int):
-                raise BadRequest(f"{where} has a bad id")
-            ref = {"id": ref["id"]}
-        else:
-            ref = {"new": _text(ref.get("new"), f"{where} name", required=True).lower()}
+        ref = checks.ingredient_ref(item.get("ingredient"), where)
         amounts = []
         for a in item.get("amounts") or []:
             if not isinstance(a, dict):
@@ -75,11 +52,11 @@ def clean(draft):
             serves = _serves(a.get("serves"), f"{where} people")
             amounts.append({
                 "serves": serves,
-                "printed": _text(a.get("printed"), f"{where} amount for {serves}", required=True),
-                "count": _number(a.get("count"), f"{where} count for {serves}"),
-                "size": _number(a.get("size"), f"{where} size for {serves}"),
-                "unit": _text(a.get("unit"), f"{where} unit for {serves}"),
-                "notes": _text(a.get("notes"), f"{where} amount note"),
+                "printed": checks.text(a.get("printed"), f"{where} amount for {serves}", required=True),
+                "count": checks.number(a.get("count"), f"{where} count for {serves}"),
+                "size": checks.number(a.get("size"), f"{where} size for {serves}"),
+                "unit": checks.text(a.get("unit"), f"{where} unit for {serves}"),
+                "notes": checks.text(a.get("notes"), f"{where} amount note"),
             })
         if len({a["serves"] for a in amounts}) != len(amounts):
             raise BadRequest(f"{where} has two amounts for the same number of people")
@@ -87,7 +64,7 @@ def clean(draft):
             "ingredient": ref,
             "alternative_to": _position(item.get("alternative_to"), f"{where} swap", len(raw)),
             "pantry": bool(item.get("pantry")),
-            "notes": _text(item.get("notes"), f"{where} note"),
+            "notes": checks.text(item.get("notes"), f"{where} note"),
             "amounts": amounts,
         })
     for n, item in enumerate(ingredients):
@@ -99,37 +76,25 @@ def clean(draft):
         if not isinstance(item, dict):
             raise BadRequest(f"nutrition {n + 1} is malformed")
         nutrition.append(
-            {"variant": _text(item.get("variant"), f"nutrition {n + 1} variant") or "standard",
+            {"variant": checks.text(item.get("variant"), f"nutrition {n + 1} variant") or "standard",
              "serves": _serves(item.get("serves"), f"nutrition {n + 1} people"),
              "swap": _position(item.get("swap"), f"nutrition {n + 1} swap", len(ingredients)),
-             "notes": _text(item.get("notes"), f"nutrition {n + 1} note")}
-            | {k: _number(item.get(k), f"nutrition {n + 1} {k}", zero=True) for k in NUTRIENTS}
+             "notes": checks.text(item.get("notes"), f"nutrition {n + 1} note")}
+            | {k: checks.number(item.get(k), f"nutrition {n + 1} {k}", zero=True) for k in NUTRIENTS}
         )
     if len({(x["variant"], x["serves"]) for x in nutrition}) != len(nutrition):
         raise BadRequest("two nutrition entries for the same variant and number of people")
     return {
         "existing_recipe_id": existing,
         "recipe": {
-            "name": _text(recipe.get("name"), "recipe name", required=True),
-            "source": _text(recipe.get("source"), "recipe source", required=True),
-            "card_code": _text(recipe.get("card_code"), "card code"),
-            "notes": _text(recipe.get("notes"), "recipe note"),
+            "name": checks.text(recipe.get("name"), "recipe name", required=True),
+            "source": checks.text(recipe.get("source"), "recipe source", required=True),
+            "card_code": checks.text(recipe.get("card_code"), "card code"),
+            "notes": checks.text(recipe.get("notes"), "recipe note"),
         },
         "ingredients": ingredients,
         "nutrition": nutrition,
     }
-
-
-def _ingredient_id(conn, ref, made):
-    if "id" in ref:
-        if conn.execute("SELECT 1 FROM ingredients WHERE id = ?", (ref["id"],)).fetchone() is None:
-            raise BadRequest(f"ingredient {ref['id']} does not exist")
-        return ref["id"]
-    name = ref["new"]
-    if name not in made:
-        row = conn.execute("SELECT id FROM ingredients WHERE name = ?", (name,)).fetchone()
-        made[name] = row["id"] if row else conn.execute("INSERT INTO ingredients (name) VALUES (?)", (name,)).lastrowid
-    return made[name]
 
 
 def _recipe(conn, draft):
@@ -196,7 +161,7 @@ def save(conn, draft, image=None):
     with transaction(conn):
         recipe_id, created = _recipe(conn, draft)
         made = {}
-        ingredient_ids = [_ingredient_id(conn, item["ingredient"], made) for item in draft["ingredients"]]
+        ingredient_ids = [ingredients.resolve(conn, item["ingredient"], made) for item in draft["ingredients"]]
         rows = _rows(conn, recipe_id, draft["ingredients"], ingredient_ids)
         for row, item in zip(rows, draft["ingredients"]):
             for a in item["amounts"]:
@@ -216,5 +181,5 @@ def save(conn, draft, image=None):
                  *(x[k] for k in NUTRIENTS), x["notes"]),
             )
         if image is not None:
-            conn.execute("UPDATE recipes SET image = ? WHERE id = ?", (image(recipe_id), recipe_id))
+            image(recipe_id)
     return {"recipe_id": recipe_id, "created": created, "sizes": sizes}
