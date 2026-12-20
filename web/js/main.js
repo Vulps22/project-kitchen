@@ -19,6 +19,7 @@ const IDLE_MS = 5 * 60_000;
 const AUTO_STEP_MS = 7_000;
 const UNSTICK_FRACTION = 1 / 3;
 const RETRY_MS = 5_000;
+const SALT_MS = 10_000;
 
 let carouselIds = new Set();
 
@@ -46,12 +47,12 @@ async function run(task) {
   }
 }
 
-function toast(message, kind) {
+function toast(message, kind, ms = 4000) {
   const el = document.createElement("p");
   el.className = `toast toast-${kind}`;
   el.textContent = message;
   document.body.append(el);
-  setTimeout(() => el.remove(), 4000);
+  setTimeout(() => el.remove(), ms);
 }
 
 function showError(err) {
@@ -100,7 +101,8 @@ const actions = {
     load().catch(showError);
   },
   choose: (id) => run(async () => {
-    await api.choose(id);
+    const { salt_grinds: grinds } = await api.choose(id);
+    if (grinds) toast(`Remember: use ${grinds} grinds of salt`, "info", SALT_MS);
     showRecipe(id);
     if (!document.documentElement.classList.contains("page-locked")) sticky.toTop();
   }),

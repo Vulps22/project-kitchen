@@ -12,6 +12,10 @@ Built 2026-12-20 from the owner's spec (`Kitchen meal planner spec.md`). The pla
 - Hold an open day (today or later): skip (calendar-x) · **swap (shuffle, primary)**. Both re-plan the rest of the week quietly from what is in the house and on the order.
 - Under each week's days, "Shopping": its order as pantry-style tiles (photo, name, printed amount, and the state: On the list, Bought, In the house, Taken off the list). Stored and removed items are dimmed.
 
+## Salt reminder
+
+Tapping the chef's hat (cook tonight) shows a toast for 10 seconds: "Remember: use 16 grinds of salt". The number steps down weekly through the app option `salt_grinds` (16, 12, 8, 6, then stays at 6); week 1 is the first week the reminder showed. Context from the owner: 21 grinds is his "pinch", 42 a "generous pinch"; 11 grinds weigh 2 g.
+
 ## Craving flag
 
 See `cards.md` (Recipe cards, the carousel).

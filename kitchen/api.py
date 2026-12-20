@@ -3,7 +3,7 @@ import sqlite3
 
 from aiohttp import web
 
-from . import cravings, ingredients, meals, photos, plans, recipe_save, recipes, shopping, stock, warnings
+from . import cravings, ingredients, meals, photos, plans, recipe_save, recipes, salt, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
@@ -79,7 +79,8 @@ async def eaten(request):
 async def choose(request):
     if meals.choose(_db(request), await _body(request, "recipe_id", int)):
         request.app[PLANNER].request_light("picked something else tonight")
-    return web.json_response(meals.today(_db(request)))
+    schedule = request.app[OPTIONS].get("salt_grinds", salt.SCHEDULE)
+    return web.json_response({**meals.today(_db(request)), "salt_grinds": salt.grinds(_db(request), schedule)})
 
 
 @routes.get("/api/plan")

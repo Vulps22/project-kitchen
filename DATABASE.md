@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 14 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 15 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -218,6 +218,16 @@ Free-text notes about the household for Claude (food likes, safe foods, diet, po
 | topic | text | required | For an exclusion, a food name: every recipe with a food whose name contains it (or a kind of that food) is never recommended, in the plan or the carousel |
 | note | text | required | |
 | added | date | default today | |
+| notes | text | | |
+
+### settings
+
+Small values the app keeps.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| key | text | primary key | `salt_reminder_started`: the date the salt reminder first showed (week 1 of the schedule) |
+| value | text | required | |
 | notes | text | | |
 
 ## Views

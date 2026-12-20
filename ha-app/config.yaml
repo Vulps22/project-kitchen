@@ -18,6 +18,7 @@ map:
 options:
   claude_token: ""
   shopping_list: todo.shopping_list
+  salt_grinds: [16, 12, 8, 6]
   preferences:
     - category: food_preference
       topic: cheese
@@ -34,6 +35,8 @@ options:
 schema:
   claude_token: password?
   shopping_list: str
+  salt_grinds:
+    - int(0,)
   preferences:
     - category: list(food_preference|diet|household|exclusion)
       topic: str
