@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 10 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 11 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -152,14 +152,22 @@ What was planned, eaten or skipped, by day.
 
 ### shopping_list
 
+What the app has asked to buy, mirrored to the Home Assistant to-do list (`kitchen/shopping_sync.py`). Rows are never deleted: they are the history of what was bought, stored or dropped. Open means not bought, not stored and not dropped.
+
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
 | id | integer | primary key | |
 | ingredient_id | integer | → ingredients.id | At most one open row per ingredient |
 | recipe_id | integer | → recipes.id | The recipe that asked for it |
 | added_at | timestamp | default now (UTC) | |
-| done_at | timestamp | | Bought |
+| done_at | timestamp | | Bought: ticked on the Home Assistant list (unticking clears it), or stored |
 | notes | text | | |
+| amount | text | | The printed amount for the smallest printed box size, as printed; shown after the name on the list |
+| ha_uid | text | | The Home Assistant to-do item id, once pushed |
+| stored_at | timestamp | | Logged into the fridge or cupboard: a stock row for this food (or a kind of it) was added. The item then leaves the Home Assistant list |
+| dropped_at | timestamp | | Removed from the Home Assistant list by hand before it was stored |
+
+A trigger (`stock_stores_shopping`) sets `stored_at` (and `done_at` if unset) on every open or bought row whose food the new stock counts for, however the stock was added.
 
 ### preferences
 
@@ -188,7 +196,7 @@ Computed on every read, never stored.
 
 - `recipe_ingredients` by recipe and by ingredient.
 - `meals` by day, and one planned meal per day (unique).
-- `shopping_list`: one open row per ingredient (unique).
+- `shopping_list`: one open row per ingredient (unique; open = not bought, stored or dropped).
 - `ingredient_names` by ingredient.
 
 ## Size on 2026-12-20

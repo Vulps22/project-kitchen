@@ -22,7 +22,7 @@ The page is made of objects you handle, not lists you read. Every card has three
 - Context: thumbs up (like) · **check (eaten, primary)** · thumbs down (dislike). When ingredients are missing the primary becomes **cart (add the missing items to the shopping list)**.
 - Like and dislike are one opinion per recipe (`recipes.opinion`: none, liked, disliked); each button toggles its own state off again. A disliked recipe is never suggested in the carousel unless a plan puts it there. There is no "not today": it was never part of the card language.
 - After eaten: the card flips to its expanded side with the ingredient table in tick-off mode, to mark what got used up.
-- Shopping list: a local table for now; later synced to the Home Assistant to-do list.
+- Shopping list: mirrored to the Home Assistant to-do list. Cart adds each missing food with its printed amount for the smallest box size; ticking it in the shop marks it bought; logging it into the fridge or cupboard takes it off the list. Anything left on the list after unpacking was missed or never logged, and stays.
 
 ## Recipe cards (the Recipes view)
 

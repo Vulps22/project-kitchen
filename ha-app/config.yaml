@@ -9,6 +9,7 @@ startup: application
 boot: auto
 ingress: true
 ingress_port: 8420
+homeassistant_api: true
 panel_icon: mdi:chef-hat
 panel_title: Kitchen
 map:
@@ -16,5 +17,7 @@ map:
     read_only: false
 options:
   claude_token: ""
+  shopping_list: todo.shopping_list
 schema:
   claude_token: password?
+  shopping_list: str

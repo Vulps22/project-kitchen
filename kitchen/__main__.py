@@ -6,10 +6,11 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import photos
-from .api import CHANGES, DB, FOOD, IMAGES, SCANS, WEB, errors, no_cache, routes
+from . import photos, shopping_sync
+from .api import CHANGES, DB, FOOD, IMAGES, OPTIONS, SCANS, WEB, errors, no_cache, routes
 from .changes import Changes
 from .food import FoodList
+from .home_assistant import HomeAssistant
 from .db import open_db
 from .scans import Scans
 
@@ -27,17 +28,30 @@ async def tidy_photos(app):
     task.cancel()
 
 
+async def follow_shopping(app):
+    ha = HomeAssistant.from_env()
+    if ha is None:
+        yield
+        return
+    entity = app[OPTIONS].get("shopping_list") or os.environ.get("KITCHEN_HA_TODO", "todo.shopping_list")
+    task = asyncio.create_task(shopping_sync.follow(app[DB], app[CHANGES], ha, entity))
+    yield
+    task.cancel()
+    await ha.close()
+
+
 def load_options():
     path = os.environ.get("KITCHEN_OPTIONS")
     if not path or not Path(path).exists():
-        return
-    token = json.loads(Path(path).read_text()).get("claude_token")
-    if token:
+        return {}
+    options = json.loads(Path(path).read_text())
+    if token := options.get("claude_token"):
         os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    return options
 
 
 def main():
-    load_options()
+    options = load_options()
     db_path = os.environ.get("KITCHEN_DB", "data/kitchen.db")
     web_dir = Path(os.environ.get("KITCHEN_WEB", "web")).resolve()
     host, _, port = os.environ.get("KITCHEN_ADDR", "127.0.0.1:8420").rpartition(":")
@@ -45,12 +59,14 @@ def main():
     data = Path(db_path).resolve().parent
     app = web.Application(middlewares=[no_cache, errors])
     app[DB] = open_db(db_path)
+    app[OPTIONS] = options
     app[SCANS] = Scans(data / "scans", db_path)
     app[IMAGES] = data / "images"
     speech_model = Path(os.environ.get("KITCHEN_SPEECH_MODEL", "data/models/kroko")).resolve()
     app[FOOD] = FoodList(data / "food", db_path, speech_model, lambda: app[CHANGES].bump())
     app.cleanup_ctx.append(watch_changes)
     app.cleanup_ctx.append(tidy_photos)
+    app.cleanup_ctx.append(follow_shopping)
     app[WEB] = web_dir
     app.add_routes(routes)
     app.router.add_get("/", lambda _: web.FileResponse(web_dir / "index.html"))

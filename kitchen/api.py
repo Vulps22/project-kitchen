@@ -14,6 +14,7 @@ SCANS = web.AppKey("scans")
 CHANGES = web.AppKey("changes")
 IMAGES = web.AppKey("images")
 FOOD = web.AppKey("food")
+OPTIONS = web.AppKey("options")
 
 
 def _db(request):
