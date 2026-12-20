@@ -1,0 +1,208 @@
+# Database
+
+SQLite, one file (`kitchen.db`). Schema version 10 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+
+Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
+
+## Map
+
+```mermaid
+erDiagram
+    ingredients ||--o{ stock : "is stocked as"
+    ingredients ||--o{ recipe_ingredients : "is used in"
+    ingredients ||--o{ ingredient_names : "is also called"
+    ingredients ||--o{ ingredients : "kind_of"
+    ingredients ||--o{ interchangeable : "stands in for"
+    ingredients ||--o{ shopping_list : "is bought as"
+    recipes ||--o{ recipe_ingredients : needs
+    recipes ||--o{ recipe_nutrition : "has per person"
+    recipes ||--o{ meals : "is cooked as"
+    recipes ||--o{ shopping_list : "asked for"
+    recipe_ingredients ||--o{ recipe_amounts : "per box size"
+    recipe_ingredients ||--o{ recipe_ingredients : "alternative_to"
+```
+
+## Tables
+
+### ingredients
+
+One row per food. Names are the whole food name without any brand, always lowercase (two triggers lower them on insert and rename). "oil" and "olive oil" are different foods.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| name | text | required, unique, lowercase | "red potato", "mature cheddar" |
+| notes | text | | |
+| always_in | 0/1 | default 0 | Always counts as in stock (water) |
+| image | text | | Photo file in `images/`, named `ingredient-<id>-<hash>.jpg` |
+| kind_of | integer | → ingredients.id, not itself, no loops | This food is a kind of a more general one (mature cheddar → cheddar) |
+
+A trigger (`ingredients_kind_loop`) refuses a `kind_of` that would make a loop.
+
+### ingredient_names
+
+Other names for an ingredient: what the owner says or a source prints for the same food ("blue milk" is whole milk, "mayo" is mayonnaise). Claude and the server treat a name here exactly like the main name. Names are learned when the owner corrects a row in the food list.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| name | text | primary key, lowercase, not empty | The other name |
+| ingredient_id | integer | → ingredients.id, deleted with it | The food it means |
+| notes | text | | |
+
+### interchangeable
+
+Pairs of foods the owner uses in place of each other, both ways (olive oil and vegetable oil). Either one in stock counts for a recipe asking for the other.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| a | integer | → ingredients.id, `a < b` | One food |
+| b | integer | → ingredients.id | The other |
+| notes | text | | |
+
+### stock
+
+What is in the house: one row per pack or item.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| place | text | `fridge` or `cupboard` | Where it is kept |
+| section | text | default `main` | Shelf or drawer inside the place |
+| item | text | required | Name as shown on the pack card |
+| ingredient_id | integer | → ingredients.id | The food it is (nullable for odd items) |
+| qty | text | | Amount as text ("2 x 200g", "pack") |
+| count | real | above 0 | How many |
+| size | real | above 0 | Size of one |
+| unit | text | | g, kg, ml, l |
+| expires | date | `YYYY-MM-DD` | Use by. Best before counts as use by |
+| date_label | text | | The date as printed or said |
+| notes | text | | |
+| marked_off | 0/1 | default 0 | Known to be gone, for undated items only |
+| added_at | timestamp | default now (UTC) | |
+| opened_at | timestamp | | When it was opened |
+
+### recipes
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| name | text | required, unique with source | |
+| source | text | required | Gousto, HelloFresh, ... |
+| card_code | text | | Code printed on the card (R-865, HF-5) |
+| opinion | text | `none`, `liked`, `disliked` | A disliked recipe is never suggested |
+| image | text | | Dish photo in `images/`, named `recipe-<id>-<hash>.jpg` |
+| notes | text | | |
+
+### recipe_ingredients
+
+One row per ingredient a recipe uses. The same ingredient can appear twice for different uses (water for the sauce, water for the breadcrumbs).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| recipe_id | integer | → recipes.id | |
+| ingredient_id | integer | → ingredients.id | |
+| alternative_to | integer | → recipe_ingredients.id in the same recipe | This row is a swap for another row (pork mince or beef mince) |
+| pantry | 0/1 | default 0 | A store-cupboard item the recipe assumes you have |
+| notes | text | | What this use is ("for the sauce") |
+
+Two triggers make sure a swap points at a non-swap row of the same recipe.
+
+### recipe_amounts
+
+How much of an ingredient, per box size, exactly as the source prints it. Only sizes a source printed are stored: amounts are never scaled.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| recipe_ingredient_id | integer | → recipe_ingredients.id, deleted with it | |
+| serves | integer | above 0; key with the row | Box size in people |
+| printed | text | required | The amount as printed ("1½ x 50g") |
+| count | real | above 0 | 1.5 |
+| size | real | above 0 | 50 |
+| unit | text | | g |
+| estimated | 0/1 | default 0 | A halved guess from an early read; never do arithmetic on it |
+| notes | text | | |
+
+### recipe_nutrition
+
+Nutrition per person, per box size and variant, as printed.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| recipe_id | integer | → recipes.id; key with variant and serves | |
+| variant | text | default `standard` | `standard`, or a named variant |
+| serves | integer | above 0 | Box size it was printed for |
+| swap_ingredient_id | integer | → ingredients.id | The swap this variant is for |
+| serving_g, energy_kj, energy_kcal, fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, protein_g, salt_g | real | | Per person |
+| notes | text | | |
+
+### meals
+
+What was planned, eaten or skipped, by day.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| day | date | `YYYY-MM-DD` | |
+| recipe_id | integer | → recipes.id | |
+| status | text | `planned`, `eaten`, `skipped` | At most one planned meal per day |
+| source | text | `plan`, `suggested`, `picked` | Who chose it |
+| updated_at | timestamp | default now (UTC) | |
+| notes | text | | |
+
+### shopping_list
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| ingredient_id | integer | → ingredients.id | At most one open row per ingredient |
+| recipe_id | integer | → recipes.id | The recipe that asked for it |
+| added_at | timestamp | default now (UTC) | |
+| done_at | timestamp | | Bought |
+| notes | text | | |
+
+### preferences
+
+Free-text notes about the household for Claude (food likes, diet, portions).
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| category | text | required | `food_preference`, `diet`, `household` |
+| topic | text | required | |
+| note | text | required | |
+| added | date | default today | |
+
+## Views
+
+Computed on every read, never stored.
+
+| View | What it gives |
+|---|---|
+| `stock_status` | Every stock row plus `status` (`off` when past its date or marked off, `undated`, `ok`) and `days_left`. An item is off from the day after its date. |
+| `counts_for` | For each ingredient, every ingredient its stock counts for: itself, every food above it through `kind_of`, and its interchangeable partners. |
+| `on_hand` | Ingredients you have: stock that is not off, through `counts_for`, plus `always_in` foods. Use this, never `stock_status` directly, to decide what is missing. |
+| `what_can_i_cook` | Per recipe: `needed` (ingredient slots; a row and its swaps are one slot), `have`, and `missing` (names, swaps joined with "or"). |
+
+## Indexes
+
+- `recipe_ingredients` by recipe and by ingredient.
+- `meals` by day, and one planned meal per day (unique).
+- `shopping_list`: one open row per ingredient (unique).
+- `ingredient_names` by ingredient.
+
+## Size on 2026-12-20
+
+| Table | Rows |
+|---|---|
+| recipes | 43 |
+| recipe_ingredients | 524 |
+| recipe_amounts | 638 |
+| recipe_nutrition | 71 |
+| ingredients | 158 |
+| ingredient_names | 22 |
+| interchangeable | 1 |
+| stock | 85 |
+| meals | 2 |
+| shopping_list | 1 |
+| preferences | 3 |
