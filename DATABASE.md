@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 12 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 13 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -37,6 +37,7 @@ One row per food. Names are the whole food name without any brand, always lowerc
 | always_in | 0/1 | default 0 | Always counts as in stock (water) |
 | image | text | | Photo file in `images/`, named `ingredient-<id>-<hash>.jpg` |
 | kind_of | integer | → ingredients.id, not itself, no loops | This food is a kind of a more general one (mature cheddar → cheddar) |
+| short_life | 0/1 | default 0 | Fresh food that goes off within days (meat, salad leaves, fresh herbs, soft dairy). Kinds inherit it through `short_life_foods`. The planner only ever orders it for a meal planned that week |
 
 A trigger (`ingredients_kind_loop`) refuses a `kind_of` that would make a loop.
 
@@ -207,6 +208,7 @@ Computed on every read, never stored.
 | `stock_status` | Every stock row plus `status` (`off` when past its date or marked off, `undated`, `ok`) and `days_left`. An item is off from the day after its date. |
 | `counts_for` | For each ingredient, every ingredient its stock counts for: itself, every food above it through `kind_of`, and its interchangeable partners. |
 | `on_hand` | Ingredients you have: stock that is not off, through `counts_for`, plus `always_in` foods. Use this, never `stock_status` directly, to decide what is missing. |
+| `short_life_foods` | Every short-life ingredient: those with `short_life` set and every kind of them, at any depth. |
 | `what_can_i_cook` | Per recipe: `needed` (ingredient slots; a row and its swaps are one slot), `have`, and `missing` (names, swaps joined with "or"). |
 
 ## Indexes
