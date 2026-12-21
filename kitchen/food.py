@@ -6,7 +6,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType
 
-from . import food_reader, ingredients, speech, stock_save
+from . import food_reader, ingredients, photos, speech, stock_save
 from .errors import BadRequest, NotFound
 from .scans import IMAGE_TYPES
 
