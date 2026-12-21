@@ -76,7 +76,8 @@ function dayTile(day, today, running, recipes, actions) {
   const n = between(today, day.day);
   const tone = recipe.id % TONES;
   const label = dayWord(day.day, today);
-  const open = day.state === "planned" && day.meal_id != null && n >= 0;
+  const pending = day.state === "planned" && day.meal_id != null;
+  const open = pending && n >= 0;
   const el = h(
     "li",
     { class: `card recipe-tile${open ? "" : " plan-done"}` },
@@ -97,6 +98,10 @@ function dayTile(day, today, running, recipes, actions) {
       { icon: "calendar-x", label: "Skip this day", run: () => actions.skipMeal(day.meal_id) },
       { icon: "shuffle", label: "Swap for something else", primary: true, run: () => actions.swapMeal(day.meal_id) },
       { icon: "list", label: "Pick a recipe", run: () => openPicker(el, day, label, recipes, actions) },
+    ]));
+  } else if (pending) {
+    onHold(el, () => openContext(el, [
+      { icon: "calendar-x", label: "I skipped this day", primary: true, run: () => actions.skipMeal(day.meal_id) },
     ]));
   }
   return el;

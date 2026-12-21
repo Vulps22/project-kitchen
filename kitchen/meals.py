@@ -39,7 +39,8 @@ def cards(conn):
         planned=_planned(conn, day),
         hidden_today=_ids(
             conn,
-            "SELECT recipe_id FROM meals WHERE day = ? AND (status = 'eaten' OR outcome IN ('skipped', 'swapped'))",
+            """SELECT recipe_id FROM meals WHERE day = ?1 AND (status = 'eaten' OR outcome IN ('skipped', 'swapped'))
+               EXCEPT SELECT recipe_id FROM meals WHERE day = ?1 AND status = 'planned' AND outcome IS NULL""",
             day,
         ),
         eaten_recently=_ids(

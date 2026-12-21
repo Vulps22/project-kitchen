@@ -60,7 +60,7 @@ const dislike = (recipe, actions) => {
 const missing = (recipe) => recipe.needed - recipe.have > 0;
 
 const shop = (recipe, actions) =>
-  ({ icon: "shopping-cart", label: "Add missing to shopping list", primary: true, run: () => actions.shop(recipe) });
+  missing(recipe) && { icon: "shopping-cart", label: "Add missing to shopping list", run: () => actions.shop(recipe) };
 
 const craving = (recipe, actions) => ({
   icon: "flag",
@@ -73,9 +73,10 @@ const craving = (recipe, actions) => ({
 export function recipeActions(recipe, actions) {
   return [
     like(recipe, actions),
-    missing(recipe) ? shop(recipe, actions) : { icon: "check", label: "Eaten", primary: true, run: () => actions.eaten(recipe) },
+    { icon: "check", label: "Eaten", primary: true, run: () => actions.eaten(recipe) },
     dislike(recipe, actions),
-  ];
+    shop(recipe, actions),
+  ].filter(Boolean);
 }
 
 function printed(ingredient, serves) {
@@ -192,9 +193,10 @@ function row(slot, tickOff, actions) {
 export function planActions(recipe, actions) {
   return [
     like(recipe, actions),
-    missing(recipe) ? shop(recipe, actions) : { icon: "chef-hat", label: "Cook tonight", primary: true, run: () => actions.choose(recipe.id) },
+    { icon: "chef-hat", label: "Cook tonight", primary: true, run: () => actions.choose(recipe.id) },
     dislike(recipe, actions),
-  ];
+    shop(recipe, actions),
+  ].filter(Boolean);
 }
 
 export function recipeBack(recipe, { label, tone, tickOff, menu = recipeActions, actions, refresh, repaint }) {
