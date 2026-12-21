@@ -2,7 +2,10 @@ import { h, fill } from "../dom.js";
 import { icon } from "../icons.js";
 import { onHold } from "../cards/hold.js";
 import { openContext } from "../cards/context.js";
+import { openSheet } from "../cards/sheet.js";
 import { TONES, meta, openRecipe, photo, planActions, recipeActions } from "./recipe-card.js";
+import { byName, readiness, searchText } from "./recipes.js";
+import { searchView } from "./search.js";
 
 const DAY_MS = 86_400_000;
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long" });
@@ -38,10 +41,37 @@ function weekWord(start, today) {
 function stateLine(day) {
   if (day.state === "eaten") return h("p", { class: "recipe-ready" }, "Eaten");
   if (day.state === "skipped") return h("p", { class: "plan-quiet" }, "Skipped");
+  if (day.source === "picked") return h("p", { class: "plan-quiet" }, "Your pick");
   return day.why && h("p", { class: "plan-quiet" }, day.why);
 }
 
-function dayTile(day, today, actions) {
+function openPicker(anchor, day, label, recipes, actions) {
+  const title = `Pick for ${/^(Tonight|Tomorrow)$/.test(label) ? label.toLowerCase() : label}`;
+  const sheet = openSheet(anchor, { label: title, onClose: () => sheet.close() });
+  const list = h("div");
+  const entries = [...recipes].sort(byName).map((recipe) => {
+    const el = h(
+      "li",
+      { class: `card recipe-tile${recipe.id === day.recipe_id ? " plan-done" : ""}` },
+      photo("feature-image", recipe, recipe.id % TONES),
+      h("h3", { class: "recipe-title" }, recipe.name),
+      meta(recipe),
+      readiness(recipe),
+    );
+    el.addEventListener("click", async () => {
+      await sheet.close();
+      actions.pickMeal(day.meal_id, recipe.id);
+    });
+    return { text: searchText(recipe), el };
+  });
+  fill(sheet.body, h("h2", { class: "sheet-title" }, title), list);
+  searchView(list, { label: "Search recipes or ingredients", empty: "No recipe matches that." })(
+    h("ul", { class: "recipe-grid" }, entries.map((e) => e.el)),
+    entries,
+  );
+}
+
+function dayTile(day, today, running, recipes, actions) {
   const recipe = day.recipe ?? { id: day.recipe_id, name: "Recipe gone" };
   const n = between(today, day.day);
   const tone = recipe.id % TONES;
@@ -55,6 +85,7 @@ function dayTile(day, today, actions) {
     h("h3", { class: "recipe-title" }, recipe.name),
     day.recipe && meta(recipe),
     stateLine(day),
+    open && running?.days.includes(day.day) && h("span", { class: "plan-spinner", role: "status", "aria-label": "Re-planning" }),
   );
   if (!day.recipe) return el;
   const menu = n === 0 && day.state === "planned" ? recipeActions : planActions;
@@ -65,6 +96,7 @@ function dayTile(day, today, actions) {
     onHold(el, () => openContext(el, [
       { icon: "calendar-x", label: "Skip this day", run: () => actions.skipMeal(day.meal_id) },
       { icon: "shuffle", label: "Swap for something else", primary: true, run: () => actions.swapMeal(day.meal_id) },
+      { icon: "list", label: "Pick a recipe", run: () => openPicker(el, day, label, recipes, actions) },
     ]));
   }
   return el;
@@ -91,11 +123,7 @@ function orderTile(item) {
 }
 
 function status(plan) {
-  if (plan.running) {
-    const what = plan.running.mode === "full" ? "Planning the week" : "Re-planning with what's in";
-    return h("p", { class: "plan-status" }, plan.running.step ? `${what}: ${plan.running.step}` : `${what}…`);
-  }
-  if (plan.error) return h("p", { class: "plan-status time-off" }, `Planning didn't work: ${plan.error}`);
+  if (plan.error && !plan.running) return h("p", { class: "plan-status time-off" }, `Planning didn't work: ${plan.error}`);
   return null;
 }
 
@@ -108,10 +136,10 @@ function planButton(plan, actions) {
     "aria-label": label,
     disabled: Boolean(plan.running),
     onclick: () => actions.planWeek(),
-  }, icon("calendar-sync"));
+  }, plan.running?.mode === "full" ? h("span", { class: "plan-spinner", role: "status", "aria-label": "Planning" }) : icon("calendar-sync"));
 }
 
-export function renderPlan(target, plan, actions) {
+export function renderPlan(target, plan, recipes, actions) {
   const weeks = new Map();
   for (const day of plan.days) {
     const start = weekOf(day.day);
@@ -127,7 +155,7 @@ export function renderPlan(target, plan, actions) {
     { class: "plan-week" },
     h("h2", { class: "plan-heading" }, weekWord(start, plan.today)),
     plan.summaries[start] && h("p", { class: "plan-summary" }, plan.summaries[start]),
-    week.days.length > 0 && h("ul", { class: "recipe-grid" }, week.days.map((d) => dayTile(d, plan.today, actions))),
+    week.days.length > 0 && h("ul", { class: "recipe-grid" }, week.days.map((d) => dayTile(d, plan.today, plan.running, recipes, actions))),
     week.order.length > 0 && h("h3", { class: "plan-subheading" }, "Shopping"),
     week.order.length > 0 && h("ul", { class: "tile-grid" }, week.order.map(orderTile)),
   ));

@@ -796,6 +796,28 @@ body.busy button {
   opacity: 0.55;
 }
 
+.plan-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid var(--surface-2);
+  border-top-color: var(--add);
+  animation: spin 900ms linear infinite;
+}
+
+.recipe-tile > .plan-spinner {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  width: 32px;
+  height: 32px;
+  border-width: 4px;
+  border-color: var(--bg);
+  border-top-color: var(--add);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: var(--shadow);
+}
+
 .hazard {
   position: fixed;
   z-index: 300;

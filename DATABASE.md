@@ -1,6 +1,6 @@
 # Database
 
-SQLite, one file (`kitchen.db`). Schema version 15 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
+SQLite, one file (`kitchen.db`). Schema version 17 (`PRAGMA user_version`). The schema changes only through numbered files in `migrations/`, run in order at start-up by `kitchen/db.py`. The migrations build on the original hand-made database, so they cannot create one from empty.
 
 Every table has a free-text `notes` column: context for the owner and for Claude, never required. Dates are calendar dates (`YYYY-MM-DD`, compared to the local date); events are UTC timestamps (`...Z`).
 
@@ -19,6 +19,7 @@ erDiagram
     recipes ||--o{ meals : "is cooked as"
     recipes ||--o{ shopping_list : "asked for"
     recipes ||--o{ cravings : "is fancied as"
+    recipes ||--o{ rerolls : "is swapped away as"
     plans ||--o{ meals : "planned"
     plans ||--o{ shopping_list : "ordered"
     recipe_ingredients ||--o{ recipe_amounts : "per box size"
@@ -142,7 +143,7 @@ Nutrition per person, per box size and variant, as printed.
 
 ### plans
 
-One row per planning run. A full plan is the Sunday plan for a week (Sunday to Saturday dinners) with its order; a light plan is a quick midweek re-plan from what is in the house and on the order. Kept as history.
+One row per planning run. A full plan is the Sunday plan for a week (Sunday to Saturday dinners) with its order; a light plan is a quick re-plan after a skip, swap or change, from what is in the house and on the order, unless the shopping has not started (see `ordered`). Kept as history.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -152,6 +153,7 @@ One row per planning run. A full plan is the Sunday plan for a week (Sunday to S
 | reason | text | | Why it ran ("the Saturday plan", "skipped a meal", "asked to swap a meal") |
 | created_at | timestamp | default now (UTC) | |
 | notes | text | | Claude's summary of the week, shown on the plan view |
+| ordered | 0/1 | default 0 | This plan set the week's order: every full plan, and a light plan made on or before the week's Sunday while nothing on the order is ticked on the list (a row stored without a tick first was not bought). Such a light plan may use any recipe; the open order is rebuilt from it, keeping rows that are still wanted with the same amount |
 
 ### meals
 
@@ -186,8 +188,8 @@ What the app has asked to buy, mirrored to the Home Assistant to-do list (`kitch
 | amount | text | | The printed amount for the smallest printed box size, as printed; shown after the name on the list |
 | ha_uid | text | | The Home Assistant to-do item id, once pushed |
 | stored_at | timestamp | | Logged into the fridge or cupboard: a stock row for this food (or a kind of it) was added. The item then leaves the Home Assistant list |
-| dropped_at | timestamp | | Removed from the Home Assistant list by hand before it was stored, or its week was planned again |
-| plan_id | integer | → plans.id | The full plan that ordered it. A plan's order is pushed to Home Assistant from the day before its week starts (the Saturday), never earlier |
+| dropped_at | timestamp | | Removed from the Home Assistant list by hand before it was stored, or a later plan's order no longer wants it |
+| plan_id | integer | → plans.id | The plan whose order it is on (`plans.ordered`). A plan's order is pushed to Home Assistant from the day before its week starts (the Saturday), never earlier |
 
 A trigger (`stock_stores_shopping`) sets `stored_at` (and `done_at` if unset) on every open or bought row whose food the new stock counts for, however the stock was added.
 
@@ -220,6 +222,18 @@ Free-text notes about the household for Claude (food likes, safe foods, diet, po
 | added | date | default today | |
 | notes | text | | |
 
+### rerolls
+
+One row per swap he asked for on the plan view. The swapped recipe is not planned again on any day of that week.
+
+| Column | Type | Rules | Meaning |
+|---|---|---|---|
+| id | integer | primary key | |
+| week_start | date | the Sunday | The week of the swapped day |
+| day | date | | The day he swapped |
+| recipe_id | integer | → recipes.id | The recipe he swapped away |
+| created_at | timestamp | default now (UTC) | |
+
 ### settings
 
 Small values the app keeps.
@@ -250,6 +264,7 @@ Computed on every read, never stored.
 - `shopping_list`: one open row per ingredient (unique; open = not bought, stored or dropped).
 - `ingredient_names` by ingredient.
 - `cravings`: one open flag per recipe (unique).
+- `rerolls`: by week.
 
 ## Size on 2026-12-20
 

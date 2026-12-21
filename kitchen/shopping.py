@@ -41,9 +41,21 @@ def add(conn, ingredient_id, recipe_id=None, amount=None, plan_id=None, notes=No
     return added
 
 
-def drop_plan(conn, plan_ids):
-    marks = ", ".join("?" * len(plan_ids))
-    conn.execute(f"UPDATE shopping_list SET dropped_at = {NOW} WHERE plan_id IN ({marks}) AND {OPEN}", tuple(plan_ids))
+def reorder(conn, old_plans, plan_id, wants):
+    marks = ", ".join("?" * len(old_plans))
+    for row in conn.execute(
+        f"SELECT id, ingredient_id, amount FROM shopping_list WHERE plan_id IN ({marks}) AND {OPEN}", tuple(old_plans)
+    ).fetchall():
+        want = wants.get(row["ingredient_id"])
+        if want and want[1] == row["amount"]:
+            conn.execute(
+                "UPDATE shopping_list SET plan_id = ?, recipe_id = ?, notes = ? WHERE id = ?",
+                (plan_id, want[0], want[2], row["id"]),
+            )
+        else:
+            dropped(conn, row["id"])
+    for ingredient_id, (recipe_id, amount, notes) in wants.items():
+        add(conn, ingredient_id, recipe_id, amount, plan_id, notes)
 
 
 def add_missing(conn, recipe_id):

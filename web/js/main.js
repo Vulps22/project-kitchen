@@ -32,7 +32,7 @@ async function load() {
   renderPantry($("pantry"), ingredients, actions);
   renderWarnings($("hazard"), warnings, actions);
   renderRecipes($("recipes"), recipes, cards.find((c) => c.planned_day === today.date)?.id, actions);
-  renderPlan($("plan"), plan, actions);
+  renderPlan($("plan"), plan, recipes, actions);
 }
 
 async function run(task) {
@@ -63,6 +63,7 @@ const actions = {
   planWeek: () => run(() => api.planWeek()),
   skipMeal: (id) => run(() => api.skipMeal(id)),
   swapMeal: (id) => run(() => api.swapMeal(id)),
+  pickMeal: (id, recipeId) => run(() => api.pickMeal(id, recipeId)),
   craving: (recipe, on) => run(() => api.craving(recipe.id, on)),
   opinion: (recipe, opinion) => run(() => api.opinion(recipe.id, recipe.opinion === opinion ? "none" : opinion)),
   eaten: async (recipe) => {

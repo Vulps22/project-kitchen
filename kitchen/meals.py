@@ -112,6 +112,19 @@ def open_meal(conn, meal_id):
     return row
 
 
+def pick(conn, meal_id, recipe_id):
+    _ensure_recipe(conn, recipe_id)
+    with transaction(conn):
+        row = open_meal(conn, meal_id)
+        if row["recipe_id"] == recipe_id:
+            return None
+        close(conn, meal_id, "swapped")
+        conn.execute(
+            "INSERT INTO meals (day, recipe_id, status, source) VALUES (?, ?, 'planned', 'picked')", (row["day"], recipe_id)
+        )
+    return row["day"]
+
+
 def skip(conn, meal_id):
     row = open_meal(conn, meal_id)
     close(conn, meal_id, "skipped")

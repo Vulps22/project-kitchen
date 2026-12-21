@@ -3,7 +3,7 @@ import sqlite3
 
 from aiohttp import web
 
-from . import cravings, ingredients, meals, photos, plans, recipe_save, recipes, salt, shopping, stock, warnings
+from . import cravings, ingredients, meals, photos, plans, recipe_save, recipes, rerolls, salt, shopping, stock, warnings
 from .errors import BadPath, BadRequest, NotFound
 from .version import fingerprint
 
@@ -108,6 +108,15 @@ async def plan_swap(request):
     swap = {"day": meal["day"], "recipe_id": meal["recipe_id"], "name": meal["name"]}
     if not request.app[PLANNER].request_light("asked to swap a meal", day=meal["day"], swap=swap):
         raise BadRequest("that meal is not part of a plan")
+    rerolls.add(_db(request), meal["day"], meal["recipe_id"])
+    return done()
+
+
+@routes.post("/api/plan/meals/{id}/pick")
+async def plan_pick(request):
+    day = meals.pick(_db(request), _id(request), await _body(request, "recipe_id", int))
+    if day:
+        request.app[PLANNER].request_light("picked a meal for a day", day=day)
     return done()
 
 

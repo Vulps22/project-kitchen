@@ -29,6 +29,18 @@ def full_plan(conn, start):
     ).fetchone()
 
 
+def shopping_started(conn, start):
+    return conn.execute(
+        """SELECT EXISTS(SELECT 1 FROM shopping_list s JOIN plans p ON p.id = s.plan_id
+                         WHERE p.week_start = ? AND s.done_at IS NOT NULL AND (s.stored_at IS NULL OR s.done_at < s.stored_at))""",
+        (start.isoformat(),),
+    ).fetchone()[0] == 1
+
+
+def order_open(conn, start, today):
+    return today <= start and not shopping_started(conn, start)
+
+
 def locked(conn, start, today):
     return full_plan(conn, start) is not None and today >= start - DAY
 
@@ -74,7 +86,7 @@ def _order(conn, first_week):
         for row in conn.execute(
             """SELECT s.id, s.ingredient_id, i.name, i.image, s.amount, s.done_at, s.stored_at, s.dropped_at, p.week_start
                FROM shopping_list s JOIN plans p ON p.id = s.plan_id JOIN ingredients i ON i.id = s.ingredient_id
-               WHERE p.week_start >= ? AND p.id IN (SELECT MAX(id) FROM plans WHERE mode = 'full' GROUP BY week_start)
+               WHERE p.week_start >= ? AND p.id IN (SELECT MAX(id) FROM plans WHERE ordered = 1 GROUP BY week_start)
                ORDER BY p.week_start, i.name""",
             (first_week,),
         )

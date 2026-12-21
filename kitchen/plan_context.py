@@ -1,6 +1,6 @@
 import json
 
-from . import cravings, preferences, shopping
+from . import cravings, plans, preferences, rerolls, shopping
 
 HISTORY_DAYS = 90
 RECENT_DAYS = 14
@@ -84,8 +84,8 @@ def _recent(conn, nutrition):
     return rows
 
 
-def build(conn, mode, days, today, taken, swap=None):
-    excluded = preferences.excluded_recipes(conn)
+def build(conn, mode, days, today, taken, swap=None, shop=False):
+    excluded = preferences.excluded_recipes(conn) | rerolls.for_week(conn, plans.week_start(days[0]))
     nutrition = _nutrition(conn)
     slots = _slots(conn)
     history = _history(conn)
@@ -102,7 +102,7 @@ def build(conn, mode, days, today, taken, swap=None):
             item = {"ingredient_id": options[0]["id"], "name": " or ".join(o["name"] for o in options),
                     **({"short_life": True} if any(o["short_life"] for o in options) else {})}
             (coming if any(o["id"] in ordered for o in options) else missing).append(item)
-        if mode == "light" and missing:
+        if mode == "light" and not shop and missing:
             continue
         uses = sorted({o["name"] for options in slots.get(row["id"], {}).values() for o in options})
         craving = flagged.get(row["id"])
@@ -119,7 +119,7 @@ def build(conn, mode, days, today, taken, swap=None):
         })
     context = {
         "today": f"{today:%A} {today.isoformat()}",
-        "mode": mode,
+        "mode": f"{mode}, before the shopping" if shop else mode,
         "days_to_plan": [f"{d:%A} {d.isoformat()}" for d in days],
         "days_already_decided": taken,
         **({"swap": swap} if swap else {}),

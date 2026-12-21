@@ -16,7 +16,7 @@ function eyebrow(recipe, tonight) {
   return [null, ""];
 }
 
-function readiness(recipe) {
+export function readiness(recipe) {
   const missing = recipe.needed - recipe.have;
   if (missing === 0) return h("p", { class: "recipe-ready" }, "Everything in");
   return h("p", { class: "recipe-missing" }, `Missing ${recipe.missing ?? `${missing} ingredients`}`);
@@ -41,13 +41,16 @@ function recipeTile(recipe, actions) {
   return el;
 }
 
+export const byName = (a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base", ignorePunctuation: true });
+export const searchText = (recipe) => [recipe.name, ...recipe.ingredients].join("\n").toLowerCase();
+
 export function renderRecipes(target, recipes, tonight, actions) {
   tonightId = tonight;
   const show = searchView(target, { label: "Search recipes or ingredients", empty: "No recipe matches that." });
   const entries = [...recipes]
-    .sort((a, b) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base", ignorePunctuation: true }))
+    .sort(byName)
     .map((recipe) => ({
-      text: [recipe.name, ...recipe.ingredients].join("\n").toLowerCase(),
+      text: searchText(recipe),
       el: recipeTile(recipe, actions),
     }));
   show(h("ul", { class: "recipe-grid" }, entries.map((e) => e.el)), entries);

@@ -83,7 +83,8 @@ class Planner:
             self._start("light", week, reason=reason, swap=swap)
 
     def _start(self, mode, week, reason, swap=None):
-        self.running = {"mode": mode, "week_start": week.isoformat(), "step": None}
+        days = [swap["day"]] if swap else [d.isoformat() for d in self._days(mode, week, self.today())[0]]
+        self.running = {"mode": mode, "week_start": week.isoformat(), "days": days, "step": None}
         self.error = None
         self.notify()
         asyncio.create_task(self._run(mode, week, reason, swap))
@@ -97,8 +98,11 @@ class Planner:
         try:
             today = self.today()
             days, taken = self._days(mode, week, today)
+            shop = mode == "light" and plans.order_open(self.conn, week, today)
             if days:
-                await self._plan(mode, week, days, taken, reason, swap, today)
+                await self._plan(mode, week, days, taken, reason, swap, today, shop)
+            elif shop:
+                plan_save.reorder(self.conn, week, reason)
         except Exception as err:
             log.exception("planning failed")
             self.error = str(err) or type(err).__name__
@@ -107,14 +111,14 @@ class Planner:
             self.notify()
             self._next()
 
-    async def _plan(self, mode, week, days, taken, reason, swap, today):
+    async def _plan(self, mode, week, days, taken, reason, swap, today, shop):
         self.folder.mkdir(parents=True, exist_ok=True)
-        context = plan_context.build(self.conn, mode, days, today, taken, swap)
+        context = plan_context.build(self.conn, mode, days, today, taken, swap, shop)
         refused = None
         for _ in range(ATTEMPTS):
-            answer = await plan_job.plan(context, mode, self.folder, refused, self._progress)
+            answer = await plan_job.plan(context, mode, self.folder, refused, self._progress, shop=shop)
             try:
-                plan_save.save(self.conn, mode=mode, week_start=week, days=days, answer=answer, reason=reason, swap=swap)
+                plan_save.save(self.conn, mode=mode, week_start=week, days=days, answer=answer, reason=reason, swap=swap, shop=shop)
                 return
             except BadRequest as err:
                 refused = str(err)

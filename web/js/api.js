@@ -19,6 +19,7 @@ export const api = {
   planWeek: () => request("POST", "api/plan"),
   skipMeal: (id) => request("POST", `api/plan/meals/${id}/skip`),
   swapMeal: (id) => request("POST", `api/plan/meals/${id}/swap`),
+  pickMeal: (id, recipeId) => request("POST", `api/plan/meals/${id}/pick`, { recipe_id: recipeId }),
   carousel: () => request("GET", "api/carousel"),
   craving: (recipeId, on) => request("PUT", `api/recipes/${recipeId}/craving`, { on }),
   opinion: (recipeId, opinion) => request("PUT", `api/recipes/${recipeId}/opinion`, { opinion }),
